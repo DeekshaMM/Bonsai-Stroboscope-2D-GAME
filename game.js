@@ -66,8 +66,32 @@
       facing: 1,
       walkPhase: 0,
       isMoving: false,
+      targetX: null,
+      targetY: null,
       bounds: { minX: 168, maxX: 792, minY: 368, maxY: 458 },
     },
+
+    nodes: [
+      { id: "n1", label: "West Pad", x: 218, y: 392 },
+      { id: "n2", label: "Path Left", x: 336, y: 432 },
+      { id: "n3", label: "Center Pad", x: 480, y: 446 },
+      { id: "n4", label: "Path Right", x: 626, y: 430 },
+      { id: "n5", label: "East Pad", x: 742, y: 394 },
+    ],
+
+    shutterDiscs: [
+      { id: "d1", label: "West Shutter", x: 205, y: 356, radius: 24, angle: 0, speedLevel: 1, speeds: [0.8, 1.8, 3.0] },
+      { id: "d2", label: "East Shutter", x: 755, y: 358, radius: 24, angle: 0.9, speedLevel: 0, speeds: [0.8, 1.8, 3.0] },
+    ],
+
+    switches: [
+      { id: "s1", label: "Lantern Switch", x: 352, y: 398, on: false },
+      { id: "s2", label: "Strobe Switch", x: 612, y: 396, on: true },
+    ],
+
+    hoverPos: { x: -100, y: -100 },
+    interactHint: "",
+    interactHintTimer: 0,
 
     keys: {
       left: false,
@@ -142,6 +166,14 @@
     gameState.player.facing = 1;
     gameState.player.walkPhase = 0;
     gameState.player.isMoving = false;
+    gameState.player.targetX = null;
+    gameState.player.targetY = null;
+    gameState.shutterDiscs[0].speedLevel = 1;
+    gameState.shutterDiscs[1].speedLevel = 0;
+    gameState.switches[0].on = false;
+    gameState.switches[1].on = true;
+    gameState.interactHint = "";
+    gameState.interactHintTimer = 0;
     gameState.ripples = [];
     gameState.petals = createPetals(18);
 
@@ -275,6 +307,64 @@
     }
   }
 
+  function getCanvasPoint(event) {
+    const rect = canvas.getBoundingClientRect();
+    return {
+      x: ((event.clientX - rect.left) / rect.width) * gameState.width,
+      y: ((event.clientY - rect.top) / rect.height) * gameState.height,
+    };
+  }
+
+  function getNearbyInteractable(range = 68) {
+    const { player, shutterDiscs, switches } = gameState;
+    let closest = null;
+    let bestDist = range;
+
+    for (const disc of shutterDiscs) {
+      const d = Math.hypot(player.x - disc.x, player.y - disc.y);
+      if (d < bestDist) {
+        bestDist = d;
+        closest = { type: "disc", item: disc };
+      }
+    }
+    for (const sw of switches) {
+      const d = Math.hypot(player.x - sw.x, player.y - sw.y);
+      if (d < bestDist) {
+        bestDist = d;
+        closest = { type: "switch", item: sw };
+      }
+    }
+    return closest;
+  }
+
+  function interactWithTarget(target) {
+    if (!target || gameState.mode !== "playing") return;
+    if (target.type === "disc") {
+      const disc = target.item;
+      disc.speedLevel = (disc.speedLevel + 1) % disc.speeds.length;
+      const labels = ["Slow", "Medium", "Sync"];
+      gameState.interactHint = `${disc.label}: ${labels[disc.speedLevel]}`;
+      gameState.interactHintTimer = 1.2;
+      gameState.score += 25;
+      gameState.level = 1 + Math.floor(gameState.score / 500);
+      gameState.gearStatus = labels[disc.speedLevel] === "Sync" ? "Synced" : "Sweeping";
+      gameState.gearStateKey = labels[disc.speedLevel] === "Sync" ? "synced" : "sweeping";
+      spawnRipple("#d99f26", 1.6);
+      syncHUD();
+    } else if (target.type === "switch") {
+      const sw = target.item;
+      sw.on = !sw.on;
+      gameState.interactHint = `${sw.label}: ${sw.on ? "ON" : "OFF"}`;
+      gameState.interactHintTimer = 1.2;
+      gameState.score += 15;
+      gameState.level = 1 + Math.floor(gameState.score / 500);
+      gameState.gearStatus = sw.on ? "Active" : "Sweeping";
+      gameState.gearStateKey = sw.on ? "synced" : "sweeping";
+      spawnRipple(sw.on ? "#5c9e52" : "#8f8d84", 1.5);
+      syncHUD();
+    }
+  }
+
   function update(dt) {
     gameState.time += dt;
     gameState.bonsai.swayAngle = Math.sin(gameState.time * 0.9) * 0.03;
@@ -306,9 +396,15 @@
     strobe.flashAlpha = Math.max(0, strobe.flashAlpha - dt * 1.8);
     strobe.judgmentTimer = Math.max(0, strobe.judgmentTimer - dt);
 
+    // Spin shutter discs continuously
+    for (const disc of gameState.shutterDiscs) {
+      disc.angle += disc.speeds[disc.speedLevel] * dt;
+    }
+    gameState.interactHintTimer = Math.max(0, gameState.interactHintTimer - dt);
+
     if (gameState.mode !== "playing") return;
 
-    // Smooth controllable garden caretaker movement
+    // Smooth controllable garden caretaker movement (keyboard or click-to-node)
     const { player, keys } = gameState;
     let inputX = 0;
     let inputY = 0;
@@ -317,14 +413,29 @@
     if (keys.up) inputY -= 1;
     if (keys.down) inputY += 1;
 
-    if (inputX !== 0 && inputY !== 0) {
-      const inv = 1 / Math.SQRT2;
+    if (inputX !== 0 || inputY !== 0) {
+      player.targetX = null;
+      player.targetY = null;
+      const inv = inputX !== 0 && inputY !== 0 ? 1 / Math.SQRT2 : 1;
       inputX *= inv;
       inputY *= inv;
+    } else if (player.targetX !== null && player.targetY !== null) {
+      const dx = player.targetX - player.x;
+      const dy = player.targetY - player.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist > 6) {
+        inputX = dx / dist;
+        inputY = dy / dist;
+      } else {
+        player.x = player.targetX;
+        player.y = player.targetY;
+        player.targetX = null;
+        player.targetY = null;
+      }
     }
 
     const targetVx = inputX * player.speed;
-    const targetVy = inputY * player.speed * 0.72;
+    const targetVy = inputY * player.speed * 0.78;
     const smoothing = 1 - Math.exp(-12 * dt);
 
     player.vx += (targetVx - player.vx) * smoothing;
@@ -928,12 +1039,170 @@
     ctx.restore();
   }
 
+  function drawTerraceInteractables() {
+    const { nodes, shutterDiscs, switches, player, hoverPos } = gameState;
+    const nearby = getNearbyInteractable();
+
+    // Designated terrace stepping nodes
+    for (const node of nodes) {
+      const isHovered = Math.hypot(hoverPos.x - node.x, hoverPos.y - node.y) < 26;
+      const isTarget = player.targetX !== null && Math.hypot(player.targetX - node.x, player.targetY - node.y) < 6;
+      const isStanding = Math.hypot(player.x - node.x, player.y - node.y) < 24;
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.ellipse(node.x, node.y + 4, 20, 8, 0, 0, Math.PI * 2);
+      ctx.fillStyle = isStanding ? "rgba(255, 224, 122, 0.35)" : "rgba(255, 250, 232, 0.25)";
+      ctx.fill();
+      ctx.strokeStyle = isHovered || isTarget
+        ? "rgba(255, 220, 95, 0.95)"
+        : "rgba(235, 214, 165, 0.65)";
+      ctx.lineWidth = isHovered || isTarget ? 2.5 : 1.5;
+      ctx.setLineDash([4, 4]);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Interactive optical shutter discs
+    for (const disc of shutterDiscs) {
+      const isNear = nearby && nearby.type === "disc" && nearby.item.id === disc.id;
+      const isHover = Math.hypot(hoverPos.x - disc.x, hoverPos.y - disc.y) < disc.radius + 10;
+
+      ctx.save();
+      ctx.translate(disc.x, disc.y);
+
+      // Stand pole
+      ctx.strokeStyle = "#6e523c";
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(0, 32);
+      ctx.stroke();
+
+      // Highlight halo when near or hovered
+      if (isNear || isHover) {
+        ctx.strokeStyle = "rgba(255, 224, 112, 0.9)";
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(0, 0, disc.radius + 6, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      // Rotating slotted shutter disc
+      ctx.rotate(disc.angle);
+      ctx.fillStyle = "#5b4838";
+      ctx.beginPath();
+      ctx.arc(0, 0, disc.radius, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = disc.speedLevel === 2 ? "#ffd166" : "#d9b98c";
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+
+      // Slotted openings
+      ctx.fillStyle = "#f8ecc2";
+      for (let i = 0; i < 4; i += 1) {
+        ctx.save();
+        ctx.rotate((i * Math.PI) / 2);
+        ctx.beginPath();
+        ctx.roundRect(-4, -disc.radius + 5, 8, 9, 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // Center brass hub
+      ctx.fillStyle = disc.speedLevel === 2 ? "#ffd166" : "#c99a3e";
+      ctx.beginPath();
+      ctx.arc(0, 0, 6, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.restore();
+
+      if (isNear) {
+        drawPromptBadge(disc.x, disc.y - disc.radius - 16, "[E] Disc");
+      }
+    }
+
+    // Interactive garden switches
+    for (const sw of switches) {
+      const isNear = nearby && nearby.type === "switch" && nearby.item.id === sw.id;
+      const isHover = Math.hypot(hoverPos.x - sw.x, hoverPos.y - sw.y) < 24;
+
+      ctx.save();
+      ctx.translate(sw.x, sw.y);
+
+      if (isNear || isHover) {
+        ctx.strokeStyle = "rgba(255, 224, 112, 0.9)";
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 18, 12, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      // Wooden switch base
+      ctx.fillStyle = "#6e523c";
+      ctx.beginPath();
+      ctx.roundRect(-12, -5, 24, 12, 4);
+      ctx.fill();
+
+      // Lever arm
+      ctx.strokeStyle = "#d9d4c7";
+      ctx.lineWidth = 3.5;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(sw.on ? 8 : -8, -16);
+      ctx.stroke();
+
+      // Glowing knob
+      ctx.fillStyle = sw.on ? "#62d16b" : "#d96b5f";
+      ctx.beginPath();
+      ctx.arc(sw.on ? 8 : -8, -16, 5.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.restore();
+
+      if (isNear) {
+        drawPromptBadge(sw.x, sw.y - 34, "[E] Switch");
+      }
+    }
+
+    // Brief interaction status toast above player
+    if (gameState.interactHintTimer > 0 && gameState.interactHint) {
+      ctx.save();
+      ctx.font = "600 13px 'Segoe UI', system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.globalAlpha = Math.min(1, gameState.interactHintTimer * 1.4);
+      ctx.fillStyle = "rgba(43, 41, 36, 0.85)";
+      ctx.beginPath();
+      ctx.roundRect(player.x - 68, player.y - 88, 136, 22, 8);
+      ctx.fill();
+      ctx.fillStyle = "#fff8e6";
+      ctx.fillText(gameState.interactHint, player.x, player.y - 73);
+      ctx.restore();
+    }
+  }
+
+  function drawPromptBadge(x, y, label) {
+    ctx.save();
+    ctx.font = "600 11px 'Segoe UI', system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillStyle = "rgba(43, 41, 36, 0.85)";
+    ctx.beginPath();
+    ctx.roundRect(x - 32, y - 10, 64, 18, 6);
+    ctx.fill();
+    ctx.fillStyle = "#ffe28a";
+    ctx.fillText(label, x, y + 3);
+    ctx.restore();
+  }
+
   function render() {
     const { width, height } = gameState;
     ctx.clearRect(0, 0, width, height);
 
     drawSkyAndHills(width, height);
     drawTerrace(width, height);
+    drawTerraceInteractables();
     drawBonsai(width, height);
     drawPlayer();
     drawStroboscope(width, height);
@@ -962,10 +1231,51 @@
 
     window.addEventListener("resize", resizeCanvas);
 
-    canvas.addEventListener("pointerdown", () => {
-      if (gameState.mode === "playing") {
-        triggerPulse();
+    canvas.addEventListener("pointermove", (event) => {
+      gameState.hoverPos = getCanvasPoint(event);
+    });
+
+    canvas.addEventListener("pointerdown", (event) => {
+      if (gameState.mode !== "playing") return;
+      const pt = getCanvasPoint(event);
+
+      // Click directly on a shutter disc to interact (or walk closer if far)
+      for (const disc of gameState.shutterDiscs) {
+        if (Math.hypot(pt.x - disc.x, pt.y - disc.y) <= disc.radius + 10) {
+          if (Math.hypot(gameState.player.x - disc.x, gameState.player.y - disc.y) < 88) {
+            interactWithTarget({ type: "disc", item: disc });
+          } else {
+            gameState.player.targetX = disc.x;
+            gameState.player.targetY = Math.min(gameState.player.bounds.maxY, disc.y + 42);
+          }
+          return;
+        }
       }
+
+      // Click directly on a switch to interact (or walk closer if far)
+      for (const sw of gameState.switches) {
+        if (Math.hypot(pt.x - sw.x, pt.y - sw.y) <= 24) {
+          if (Math.hypot(gameState.player.x - sw.x, gameState.player.y - sw.y) < 88) {
+            interactWithTarget({ type: "switch", item: sw });
+          } else {
+            gameState.player.targetX = sw.x;
+            gameState.player.targetY = Math.min(gameState.player.bounds.maxY, sw.y + 20);
+          }
+          return;
+        }
+      }
+
+      // Click a designated terrace node to move smoothly to it
+      for (const node of gameState.nodes) {
+        if (Math.hypot(pt.x - node.x, pt.y - node.y) <= 30) {
+          gameState.player.targetX = node.x;
+          gameState.player.targetY = node.y;
+          return;
+        }
+      }
+
+      // Otherwise trigger the stroboscope pulse
+      triggerPulse();
     });
 
     overlay.btnStart.addEventListener("click", () => {
@@ -986,7 +1296,12 @@
       if (event.code === "ArrowUp" || event.code === "KeyW") gameState.keys.up = true;
       if (event.code === "ArrowDown" || event.code === "KeyS") gameState.keys.down = true;
 
-      if (event.code === "Space") {
+      if (event.code === "KeyE" || event.code === "Enter") {
+        const target = getNearbyInteractable();
+        if (target) {
+          interactWithTarget(target);
+        }
+      } else if (event.code === "Space") {
         event.preventDefault();
         if (gameState.mode === "playing") {
           triggerPulse();
