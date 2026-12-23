@@ -93,6 +93,12 @@
       { id: "d2", label: "East Shutter", x: 755, y: 358, radius: 24, angle: 0.9, speedLevel: 0, speeds: [0.8, 1.8, 3.0] },
     ],
 
+    // Fast-spinning gears placed across the narrow bridge paths with clear safe gaps
+    gears: [
+      { id: "g1", x: 271, y: 382, outerR: 38, innerR: 22, teeth: 4, angle: 0, baseSpeed: 2.35, linkedDiscId: "d1" },
+      { id: "g2", x: 689, y: 382, outerR: 38, innerR: 22, teeth: 4, angle: 0.78, baseSpeed: -2.65, linkedDiscId: "d2" },
+    ],
+
     switches: [
       { id: "s1", label: "Lantern Switch", x: 352, y: 398, on: false },
       { id: "s2", label: "Strobe Switch", x: 612, y: 396, on: true },
@@ -415,9 +421,14 @@
     strobe.flashAlpha = Math.max(0, strobe.flashAlpha - dt * 1.8);
     strobe.judgmentTimer = Math.max(0, strobe.judgmentTimer - dt);
 
-    // Spin shutter discs continuously
+    // Spin shutter discs & fast-spinning terrace gears continuously
     for (const disc of gameState.shutterDiscs) {
       disc.angle += disc.speeds[disc.speedLevel] * dt;
+    }
+    for (const gear of gameState.gears) {
+      const linked = gameState.shutterDiscs.find((d) => d.id === gear.linkedDiscId);
+      const speedFactor = linked ? [0.42, 0.75, 1.0][linked.speedLevel] : 1;
+      gear.angle += gear.baseSpeed * speedFactor * dt;
     }
     gameState.interactHintTimer = Math.max(0, gameState.interactHintTimer - dt);
 
@@ -1257,12 +1268,99 @@
     ctx.restore();
   }
 
+  function isGearGapOpen(gear) {
+    // Check if the crossing corridor (bottom/vertical angle PI/2) is aligned with a safe gap
+    const sector = (Math.PI * 2) / gear.teeth;
+    const local = (((Math.PI / 2 - gear.angle) % sector) + sector) % sector;
+    // Teeth occupy the center of each sector; gaps are between them
+    const distFromCenter = Math.abs(local - sector / 2);
+    return distFromCenter < sector * 0.34;
+  }
+
+  function drawTerraceGears() {
+    for (const gear of gameState.gears) {
+      const gapOpen = isGearGapOpen(gear);
+      const sector = (Math.PI * 2) / gear.teeth;
+      const toothArc = sector * 0.36;
+
+      ctx.save();
+      ctx.translate(gear.x, gear.y);
+
+      // Soft ground shadow
+      ctx.fillStyle = "rgba(38, 46, 32, 0.28)";
+      ctx.beginPath();
+      ctx.arc(0, 5, gear.outerR, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.save();
+      ctx.rotate(gear.angle);
+
+      // Draw visually identifiable green SAFE GAP arcs between gear teeth
+      for (let i = 0; i < gear.teeth; i += 1) {
+        const gapStart = i * sector + toothArc * 0.5;
+        const gapEnd = (i + 1) * sector - toothArc * 0.5;
+        ctx.fillStyle = "rgba(110, 224, 130, 0.42)";
+        ctx.strokeStyle = "rgba(182, 255, 194, 0.85)";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(0, 0, gear.outerR - 2, gapStart, gapEnd);
+        ctx.arc(0, 0, gear.innerR, gapEnd, gapStart, true);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+
+      // Solid fast-spinning metallic gear teeth
+      for (let i = 0; i < gear.teeth; i += 1) {
+        const mid = i * sector;
+        ctx.fillStyle = "#5c4a3c";
+        ctx.strokeStyle = "#d9a959";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(0, 0, gear.outerR, mid - toothArc * 0.5, mid + toothArc * 0.5);
+        ctx.arc(0, 0, gear.innerR - 2, mid + toothArc * 0.5, mid - toothArc * 0.5, true);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+
+      // Inner gear ring & hub
+      ctx.fillStyle = "#463a30";
+      ctx.beginPath();
+      ctx.arc(0, 0, gear.innerR, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "#c99a3e";
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+
+      ctx.fillStyle = gapOpen ? "#74e886" : "#f07167";
+      ctx.beginPath();
+      ctx.arc(0, 0, 7, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.restore();
+
+      // Clear crossing status indicator ring above gear hub
+      ctx.font = "700 10px 'Segoe UI', system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillStyle = "rgba(35, 32, 28, 0.82)";
+      ctx.beginPath();
+      ctx.roundRect(-24, -gear.outerR - 20, 48, 16, 6);
+      ctx.fill();
+      ctx.fillStyle = gapOpen ? "#88f298" : "#ff9b93";
+      ctx.fillText(gapOpen ? "GAP" : "WAIT", 0, -gear.outerR - 8);
+
+      ctx.restore();
+    }
+  }
+
   function render() {
     const { width, height } = gameState;
     ctx.clearRect(0, 0, width, height);
 
     drawSkyAndHills(width, height);
     drawTerrace(width, height);
+    drawTerraceGears();
     drawTerraceInteractables();
     drawBonsai(width, height);
     drawPlayer();
