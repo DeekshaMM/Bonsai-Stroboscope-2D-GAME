@@ -19,21 +19,26 @@
 
       <div class="hud" aria-label="Game status">
         <div class="hud-item">
+          <span class="hud-label">Level</span>
+          <span class="hud-value" id="hud-level">1</span>
+        </div>
+        <div class="hud-item">
           <span class="hud-label">Score</span>
           <span class="hud-value" id="hud-score">0</span>
+        </div>
+        <div class="hud-item hud-gear" id="hud-gear-card" data-status="ready">
+          <span class="hud-label">Gear</span>
+          <span class="hud-value"><span class="gear-dot" aria-hidden="true"></span><span id="hud-gear">Ready</span></span>
         </div>
         <div class="hud-item">
           <span class="hud-label">Streak</span>
           <span class="hud-value" id="hud-combo">0x</span>
         </div>
         <div class="hud-item">
-          <span class="hud-label">Strobe</span>
-          <span class="hud-value" id="hud-hz">1.0 Hz</span>
-        </div>
-        <div class="hud-item">
           <span class="hud-label">Stillness</span>
           <span class="hud-value" id="hud-lives">3</span>
         </div>
+        <button type="button" class="btn-hud-restart" id="btn-restart" title="Restart game (R)">Restart</button>
       </div>
     </header>
 
@@ -63,7 +68,6 @@
       </div>
       <div class="footer-actions">
         <button type="button" class="btn-ghost" id="btn-pause" disabled>Pause</button>
-        <button type="button" class="btn-ghost" id="btn-restart">Restart</button>
       </div>
     </footer>
   </div>

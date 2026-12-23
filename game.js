@@ -3,9 +3,11 @@
   const ctx = canvas.getContext("2d");
 
   const hud = {
+    level: document.getElementById("hud-level"),
     score: document.getElementById("hud-score"),
+    gear: document.getElementById("hud-gear"),
+    gearCard: document.getElementById("hud-gear-card"),
     combo: document.getElementById("hud-combo"),
-    hz: document.getElementById("hud-hz"),
     lives: document.getElementById("hud-lives"),
   };
 
@@ -30,10 +32,13 @@
     lastTimestamp: 0,
     rafId: null,
 
+    level: 1,
     score: 0,
     bestScore: 0,
     combo: 0,
     lives: 3,
+    gearStatus: "Ready",
+    gearStateKey: "ready",
 
     strobe: {
       phase: 0,          // 0..1 sweeping toward resonance ring
@@ -97,9 +102,12 @@
 
   function resetState(nextMode = "playing") {
     gameState.mode = nextMode;
+    gameState.level = 1;
     gameState.score = 0;
     gameState.combo = 0;
     gameState.lives = 3;
+    gameState.gearStatus = nextMode === "playing" ? "Sweeping" : "Ready";
+    gameState.gearStateKey = nextMode === "playing" ? "sweeping" : "ready";
 
     gameState.strobe.phase = 0;
     gameState.strobe.frequencyHz = 0.9;
@@ -116,9 +124,11 @@
   }
 
   function syncHUD() {
+    hud.level.textContent = String(gameState.level);
     hud.score.textContent = String(gameState.score);
+    hud.gear.textContent = gameState.gearStatus;
+    hud.gearCard.dataset.status = gameState.gearStateKey;
     hud.combo.textContent = `${gameState.combo}x`;
-    hud.hz.textContent = `${gameState.strobe.frequencyHz.toFixed(1)} Hz`;
     hud.lives.textContent = String(gameState.lives);
     overlay.btnPause.disabled = gameState.mode !== "playing" && gameState.mode !== "paused";
     overlay.btnPause.textContent = gameState.mode === "paused" ? "Resume" : "Pause";
@@ -165,7 +175,10 @@
       gameState.combo += 1;
       const points = 120 + gameState.combo * 20;
       gameState.score += points;
+      gameState.level = 1 + Math.floor(gameState.score / 500);
       gameState.bestScore = Math.max(gameState.bestScore, gameState.score);
+      gameState.gearStatus = "Synced";
+      gameState.gearStateKey = "synced";
       strobe.lastJudgment = "Harmony";
       strobe.judgmentColor = "#c99a3e";
       strobe.judgmentTimer = 0.75;
@@ -177,7 +190,10 @@
       gameState.combo += 1;
       const points = 60 + gameState.combo * 10;
       gameState.score += points;
+      gameState.level = 1 + Math.floor(gameState.score / 500);
       gameState.bestScore = Math.max(gameState.bestScore, gameState.score);
+      gameState.gearStatus = "Synced";
+      gameState.gearStateKey = "synced";
       strobe.lastJudgment = "Near";
       strobe.judgmentColor = "#5c7a52";
       strobe.judgmentTimer = 0.65;
@@ -188,6 +204,8 @@
     } else {
       gameState.combo = 0;
       gameState.lives = Math.max(0, gameState.lives - 1);
+      gameState.gearStatus = "Off-Beat";
+      gameState.gearStateKey = "miss";
       strobe.lastJudgment = "Out of Phase";
       strobe.judgmentColor = "#a8524a";
       strobe.judgmentTimer = 0.7;
@@ -195,6 +213,8 @@
 
       if (gameState.lives <= 0) {
         gameState.mode = "gameover";
+        gameState.gearStatus = "Stopped";
+        gameState.gearStateKey = "stopped";
         syncOverlay();
       }
     }
@@ -215,10 +235,14 @@
   function togglePause() {
     if (gameState.mode === "playing") {
       gameState.mode = "paused";
+      gameState.gearStatus = "Paused";
+      gameState.gearStateKey = "paused";
       syncHUD();
       syncOverlay();
     } else if (gameState.mode === "paused") {
       gameState.mode = "playing";
+      gameState.gearStatus = "Sweeping";
+      gameState.gearStateKey = "sweeping";
       gameState.lastTimestamp = performance.now();
       syncHUD();
       syncOverlay();
