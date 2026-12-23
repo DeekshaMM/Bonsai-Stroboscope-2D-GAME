@@ -95,9 +95,11 @@
 
     // Fast-spinning gears placed across the narrow bridge paths with clear safe gaps
     gears: [
-      { id: "g1", x: 271, y: 382, outerR: 38, innerR: 22, teeth: 4, angle: 0, baseSpeed: 2.35, linkedDiscId: "d1" },
-      { id: "g2", x: 689, y: 382, outerR: 38, innerR: 22, teeth: 4, angle: 0.78, baseSpeed: -2.65, linkedDiscId: "d2" },
+      { id: "g1", x: 271, y: 382, outerR: 38, innerR: 22, teeth: 4, angle: 0, baseSpeed: 2.35, linkedDiscId: "d1", freezeTimer: 0 },
+      { id: "g2", x: 689, y: 382, outerR: 38, innerR: 22, teeth: 4, angle: 0.78, baseSpeed: -2.65, linkedDiscId: "d2", freezeTimer: 0 },
     ],
+
+    strobeBeams: [],
 
     switches: [
       { id: "s1", label: "Lantern Switch", x: 352, y: 398, on: false },
@@ -368,13 +370,40 @@
       const disc = target.item;
       disc.speedLevel = (disc.speedLevel + 1) % disc.speeds.length;
       const labels = ["Slow", "Medium", "Sync"];
-      gameState.interactHint = `${disc.label}: ${labels[disc.speedLevel]}`;
-      gameState.interactHintTimer = 1.2;
-      gameState.score += 25;
+
+      // Canopy-pruning stroboscope mechanic: fire a flash beam toward the linked gear
+      const linkedGear = gameState.gears.find((g) => g.linkedDiscId === disc.id);
+      if (linkedGear) {
+        gameState.strobeBeams.push({
+          fromX: disc.x,
+          fromY: disc.y,
+          toX: linkedGear.x,
+          toY: linkedGear.y,
+          life: 0.45,
+          maxLife: 0.45,
+        });
+        linkedGear.freezeTimer = 2.1;
+        gameState.strobe.flashAlpha = 0.28;
+        const aligned = isGearGapOpen(linkedGear);
+        if (aligned) {
+          gameState.score += 80;
+          gameState.interactHint = `Strobe Freeze! Gap Open (+80)`;
+          gameState.gearStatus = "Frozen";
+          gameState.gearStateKey = "synced";
+        } else {
+          gameState.score += 25;
+          gameState.interactHint = `${disc.label}: Flash (${labels[disc.speedLevel]})`;
+          gameState.gearStatus = "Slowed";
+          gameState.gearStateKey = "sweeping";
+        }
+      } else {
+        gameState.score += 25;
+        gameState.interactHint = `${disc.label}: ${labels[disc.speedLevel]}`;
+      }
+
+      gameState.interactHintTimer = 1.4;
       gameState.level = 1 + Math.floor(gameState.score / 500);
-      gameState.gearStatus = labels[disc.speedLevel] === "Sync" ? "Synced" : "Sweeping";
-      gameState.gearStateKey = labels[disc.speedLevel] === "Sync" ? "synced" : "sweeping";
-      spawnRipple("#d99f26", 1.6);
+      spawnRipple("#ffd166", 1.9);
       syncHUD();
     } else if (target.type === "switch") {
       const sw = target.item;
@@ -426,9 +455,23 @@
       disc.angle += disc.speeds[disc.speedLevel] * dt;
     }
     for (const gear of gameState.gears) {
-      const linked = gameState.shutterDiscs.find((d) => d.id === gear.linkedDiscId);
-      const speedFactor = linked ? [0.42, 0.75, 1.0][linked.speedLevel] : 1;
-      gear.angle += gear.baseSpeed * speedFactor * dt;
+      if (gear.freezeTimer > 0) {
+        gear.freezeTimer = Math.max(0, gear.freezeTimer - dt);
+        // Almost frozen in stroboscope light
+        gear.angle += gear.baseSpeed * 0.06 * dt;
+      } else {
+        const linked = gameState.shutterDiscs.find((d) => d.id === gear.linkedDiscId);
+        const speedFactor = linked ? [0.42, 0.75, 1.0][linked.speedLevel] : 1;
+        gear.angle += gear.baseSpeed * speedFactor * dt;
+      }
+    }
+
+    // Update stroboscope flash beams
+    for (let i = gameState.strobeBeams.length - 1; i >= 0; i -= 1) {
+      gameState.strobeBeams[i].life -= dt;
+      if (gameState.strobeBeams[i].life <= 0) {
+        gameState.strobeBeams.splice(i, 1);
+      }
     }
     gameState.interactHintTimer = Math.max(0, gameState.interactHintTimer - dt);
 
@@ -1354,6 +1397,32 @@
     }
   }
 
+  function drawStrobeBeams() {
+    for (const beam of gameState.strobeBeams) {
+      const alpha = Math.max(0, beam.life / beam.maxLife);
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.strokeStyle = "#fff6c2";
+      ctx.lineWidth = 14 * alpha + 4;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(beam.fromX, beam.fromY);
+      ctx.lineTo(beam.toX, beam.toY);
+      ctx.stroke();
+
+      ctx.strokeStyle = "#ffd166";
+      ctx.lineWidth = 5 * alpha + 2;
+      ctx.stroke();
+
+      // Impact flash ring on gear
+      ctx.fillStyle = `rgba(255, 244, 180, ${alpha * 0.65})`;
+      ctx.beginPath();
+      ctx.arc(beam.toX, beam.toY, 44 * (1.15 - alpha * 0.3), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
   function render() {
     const { width, height } = gameState;
     ctx.clearRect(0, 0, width, height);
@@ -1361,6 +1430,7 @@
     drawSkyAndHills(width, height);
     drawTerrace(width, height);
     drawTerraceGears();
+    drawStrobeBeams();
     drawTerraceInteractables();
     drawBonsai(width, height);
     drawPlayer();
