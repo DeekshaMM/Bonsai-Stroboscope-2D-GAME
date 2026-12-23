@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Bonsai Stroboscope</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="terrace-shell">
+    <header class="terrace-header">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <div>
+          <h1>Bonsai Stroboscope</h1>
+          <p class="subtitle">Miniature Terrace Rhythm &amp; Light</p>
+        </div>
+      </div>
+
+      <div class="hud" aria-label="Game status">
+        <div class="hud-item">
+          <span class="hud-label">Score</span>
+          <span class="hud-value" id="hud-score">0</span>
+        </div>
+        <div class="hud-item">
+          <span class="hud-label">Streak</span>
+          <span class="hud-value" id="hud-combo">0x</span>
+        </div>
+        <div class="hud-item">
+          <span class="hud-label">Strobe</span>
+          <span class="hud-value" id="hud-hz">1.0 Hz</span>
+        </div>
+        <div class="hud-item">
+          <span class="hud-label">Stillness</span>
+          <span class="hud-value" id="hud-lives">3</span>
+        </div>
+      </div>
+    </header>
+
+    <main class="stage-frame">
+      <canvas id="game-canvas" width="960" height="540" aria-label="Bonsai Stroboscope game canvas"></canvas>
+
+      <div class="overlay" id="overlay">
+        <div class="overlay-card">
+          <p class="overlay-kicker" id="overlay-kicker">Miniature Terrace</p>
+          <h2 id="overlay-title">Bonsai Stroboscope</h2>
+          <p class="overlay-text" id="overlay-text">
+            Watch the stroboscope ring sweep across the bonsai canopy. Press <strong>Space</strong> or click the terrace as the light aligns with the golden ring.
+          </p>
+          <div class="overlay-actions">
+            <button type="button" class="btn btn-primary" id="btn-start">Begin Session</button>
+            <button type="button" class="btn btn-secondary" id="btn-reset" hidden>Reset</button>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <footer class="terrace-footer">
+      <div class="controls-hint">
+        <span><kbd>Space</kbd> / Click — Pulse Freeze</span>
+        <span><kbd>P</kbd> — Pause</span>
+        <span><kbd>R</kbd> — Reset</span>
+      </div>
+      <div class="footer-actions">
+        <button type="button" class="btn-ghost" id="btn-pause" disabled>Pause</button>
+        <button type="button" class="btn-ghost" id="btn-restart">Restart</button>
+      </div>
+    </footer>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>
