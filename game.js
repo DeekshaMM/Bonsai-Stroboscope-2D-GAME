@@ -72,11 +72,20 @@
     },
 
     nodes: [
-      { id: "n1", label: "West Pad", x: 218, y: 392 },
-      { id: "n2", label: "Path Left", x: 336, y: 432 },
+      { id: "n1", label: "West Terrace", x: 185, y: 342 },
+      { id: "n2", label: "West Bridge", x: 265, y: 392 },
       { id: "n3", label: "Center Pad", x: 480, y: 446 },
-      { id: "n4", label: "Path Right", x: 626, y: 430 },
-      { id: "n5", label: "East Pad", x: 742, y: 394 },
+      { id: "n4", label: "East Bridge", x: 695, y: 392 },
+      { id: "n5", label: "East Terrace", x: 775, y: 342 },
+    ],
+
+    // Walkable terrace platforms & narrow connecting paths (collision boundaries)
+    walkableZones: [
+      { name: "west-terrace", x: 72, y: 312, w: 220, h: 66 },
+      { name: "west-bridge", x: 235, y: 356, w: 72, h: 60 },
+      { name: "main-terrace", x: 162, y: 368, w: 636, h: 92 },
+      { name: "east-bridge", x: 653, y: 356, w: 72, h: 60 },
+      { name: "east-terrace", x: 668, y: 312, w: 220, h: 66 },
     ],
 
     shutterDiscs: [
@@ -307,6 +316,16 @@
     }
   }
 
+  function isPointWalkable(x, y) {
+    const pad = 10;
+    for (const z of gameState.walkableZones) {
+      if (x >= z.x + pad && x <= z.x + z.w - pad && y >= z.y + pad && y <= z.y + z.h - pad) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   function getCanvasPoint(event) {
     const rect = canvas.getBoundingClientRect();
     return {
@@ -441,8 +460,21 @@
     player.vx += (targetVx - player.vx) * smoothing;
     player.vy += (targetVy - player.vy) * smoothing;
 
-    player.x = Math.min(player.bounds.maxX, Math.max(player.bounds.minX, player.x + player.vx * dt));
-    player.y = Math.min(player.bounds.maxY, Math.max(player.bounds.minY, player.y + player.vy * dt));
+    // Collision boundary check along platforms & narrow connecting paths
+    const nextX = player.x + player.vx * dt;
+    const nextY = player.y + player.vy * dt;
+
+    if (isPointWalkable(nextX, player.y)) {
+      player.x = nextX;
+    } else {
+      player.vx = 0;
+    }
+
+    if (isPointWalkable(player.x, nextY)) {
+      player.y = nextY;
+    } else {
+      player.vy = 0;
+    }
 
     const speedMag = Math.hypot(player.vx, player.vy);
     player.isMoving = speedMag > 14;
@@ -580,6 +612,10 @@
     ctx.strokeStyle = "#ecd3ab";
     ctx.lineWidth = 18;
     ctx.stroke();
+
+    // Narrow soil/stone bridge paths connecting upper side terraces to main tier
+    drawNarrowBridgePath(235, 354, 72, 56);
+    drawNarrowBridgePath(653, 354, 72, 56);
     ctx.restore();
 
     // Decorative flat stepping stones along the soil path
@@ -646,6 +682,31 @@
     drawMiniTree(w * 0.27, h * 0.58, 0.72, "#2f7d4c", "#58b06d", null);      // emerald pine
     drawMiniTree(w * 0.78, h * 0.56, 0.88, "#d95f43", "#f48c5f", "#ffd166"); // autumn maple
     drawMiniTree(w * 0.88, h * 0.57, 0.7, "#e07a9a", "#f7a8be", "#ffe0e9");  // cherry tree
+  }
+
+  function drawNarrowBridgePath(x, y, w, h) {
+    // Soft shadow beneath narrow bridge
+    ctx.fillStyle = "rgba(40, 52, 34, 0.2)";
+    ctx.beginPath();
+    ctx.roundRect(x - 2, y + 6, w + 4, h, 10);
+    ctx.fill();
+
+    // Warm soil & timber border
+    ctx.fillStyle = "#b58b60";
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, 8);
+    ctx.fill();
+
+    ctx.fillStyle = "#e7cba0";
+    ctx.beginPath();
+    ctx.roundRect(x + 6, y + 3, w - 12, h - 6, 6);
+    ctx.fill();
+
+    // Stepping slats
+    ctx.fillStyle = "rgba(138, 104, 68, 0.35)";
+    for (let sy = y + 10; sy < y + h - 6; sy += 14) {
+      ctx.fillRect(x + 10, sy, w - 20, 4);
+    }
   }
 
   function drawDecorativeStone(x, y, rx, ry, darkColor, lightColor) {
