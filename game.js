@@ -57,6 +57,25 @@
       potGlow: 0,
     },
 
+    player: {
+      x: 270,
+      y: 412,
+      vx: 0,
+      vy: 0,
+      speed: 220,
+      facing: 1,
+      walkPhase: 0,
+      isMoving: false,
+      bounds: { minX: 168, maxX: 792, minY: 368, maxY: 458 },
+    },
+
+    keys: {
+      left: false,
+      right: false,
+      up: false,
+      down: false,
+    },
+
     petals: [],
     ripples: [],
   };
@@ -116,6 +135,13 @@
     gameState.strobe.judgmentTimer = 0;
 
     gameState.bonsai.potGlow = 0;
+    gameState.player.x = 270;
+    gameState.player.y = 412;
+    gameState.player.vx = 0;
+    gameState.player.vy = 0;
+    gameState.player.facing = 1;
+    gameState.player.walkPhase = 0;
+    gameState.player.isMoving = false;
     gameState.ripples = [];
     gameState.petals = createPetals(18);
 
@@ -281,6 +307,40 @@
     strobe.judgmentTimer = Math.max(0, strobe.judgmentTimer - dt);
 
     if (gameState.mode !== "playing") return;
+
+    // Smooth controllable garden caretaker movement
+    const { player, keys } = gameState;
+    let inputX = 0;
+    let inputY = 0;
+    if (keys.left) inputX -= 1;
+    if (keys.right) inputX += 1;
+    if (keys.up) inputY -= 1;
+    if (keys.down) inputY += 1;
+
+    if (inputX !== 0 && inputY !== 0) {
+      const inv = 1 / Math.SQRT2;
+      inputX *= inv;
+      inputY *= inv;
+    }
+
+    const targetVx = inputX * player.speed;
+    const targetVy = inputY * player.speed * 0.72;
+    const smoothing = 1 - Math.exp(-12 * dt);
+
+    player.vx += (targetVx - player.vx) * smoothing;
+    player.vy += (targetVy - player.vy) * smoothing;
+
+    player.x = Math.min(player.bounds.maxX, Math.max(player.bounds.minX, player.x + player.vx * dt));
+    player.y = Math.min(player.bounds.maxY, Math.max(player.bounds.minY, player.y + player.vy * dt));
+
+    const speedMag = Math.hypot(player.vx, player.vy);
+    player.isMoving = speedMag > 14;
+    if (inputX !== 0) {
+      player.facing = inputX > 0 ? 1 : -1;
+    }
+    if (player.isMoving) {
+      player.walkPhase += dt * (7 + speedMag * 0.03);
+    }
 
     // Advance stroboscope sweep
     strobe.phase += strobe.frequencyHz * dt * 0.65;
@@ -735,6 +795,139 @@
     }
   }
 
+  function drawPlayer() {
+    const { player, time } = gameState;
+    const bob = player.isMoving
+      ? Math.abs(Math.sin(player.walkPhase)) * 4.2
+      : Math.sin(time * 2.8) * 1.4;
+    const stride = player.isMoving ? Math.sin(player.walkPhase) * 6.5 : 0;
+    const armSwing = player.isMoving ? Math.sin(player.walkPhase + Math.PI) * 0.35 : 0;
+    const hatTilt = player.isMoving ? Math.sin(player.walkPhase * 0.5) * 0.05 : 0;
+
+    ctx.save();
+    ctx.translate(player.x, player.y);
+
+    // Clear player identification ring + ground shadow
+    const pulse = 0.55 + Math.sin(time * 4) * 0.15;
+    ctx.strokeStyle = `rgba(255, 224, 112, ${pulse})`;
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.ellipse(0, 2, 22, 8.5, 0, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.fillStyle = "rgba(38, 52, 34, 0.28)";
+    ctx.beginPath();
+    ctx.ellipse(0, 2, 16, 6, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Flip horizontally based on facing direction
+    ctx.scale(player.facing, 1);
+
+    // Feet / boots (animated stride)
+    ctx.fillStyle = "#5c3d28";
+    ctx.beginPath();
+    ctx.ellipse(-5 + stride * 0.8, -2 - Math.max(0, -stride * 0.2), 5.5, 3.5, 0, 0, Math.PI * 2);
+    ctx.ellipse(5 - stride * 0.8, -2 - Math.max(0, stride * 0.2), 5.5, 3.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.translate(0, -bob);
+
+    // Back arm
+    ctx.save();
+    ctx.translate(-9, -22);
+    ctx.rotate(-armSwing);
+    ctx.fillStyle = "#2b6f78";
+    ctx.beginPath();
+    ctx.roundRect(-3.5, 0, 7, 13, 3.5);
+    ctx.fill();
+    ctx.restore();
+
+    // Garden tunic body
+    ctx.fillStyle = "#2f8591";
+    ctx.beginPath();
+    ctx.roundRect(-11, -28, 22, 24, [10, 10, 7, 7]);
+    ctx.fill();
+
+    // Cream apron with front pocket
+    ctx.fillStyle = "#f7f1e1";
+    ctx.beginPath();
+    ctx.roundRect(-7, -23, 14, 18, [3, 3, 5, 5]);
+    ctx.fill();
+    ctx.fillStyle = "#e3d6bc";
+    ctx.fillRect(-4, -14, 8, 5);
+
+    // Head
+    ctx.fillStyle = "#f4cba6";
+    ctx.beginPath();
+    ctx.arc(0, -36, 10.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Cute eyes & rosy cheek
+    ctx.fillStyle = "#2d2a26";
+    ctx.beginPath();
+    ctx.arc(3.5, -36.5, 1.8, 0, Math.PI * 2);
+    ctx.arc(-1.8, -36.5, 1.6, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = "rgba(235, 126, 126, 0.55)";
+    ctx.beginPath();
+    ctx.ellipse(6, -33.2, 2.6, 1.6, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Woven straw hat (kasa) with coral-red ribbon for high visibility
+    ctx.save();
+    ctx.translate(0, -43);
+    ctx.rotate(hatTilt);
+
+    // Ribbon
+    ctx.fillStyle = "#e05a4f";
+    ctx.beginPath();
+    ctx.ellipse(0, 1, 13, 4, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Conical hat brim
+    ctx.fillStyle = "#e6b85c";
+    ctx.beginPath();
+    ctx.moveTo(-22, 2);
+    ctx.quadraticCurveTo(0, -18, 22, 2);
+    ctx.closePath();
+    ctx.fill();
+
+    // Hat highlight
+    ctx.fillStyle = "#f7d47c";
+    ctx.beginPath();
+    ctx.moveTo(-14, 0);
+    ctx.quadraticCurveTo(-2, -13, 8, -2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+
+    // Front arm holding tiny copper watering can
+    ctx.save();
+    ctx.translate(9, -22);
+    ctx.rotate(armSwing * 0.8);
+    ctx.fillStyle = "#3694a1";
+    ctx.beginPath();
+    ctx.roundRect(-3.5, 0, 7, 13, 3.5);
+    ctx.fill();
+
+    // Tiny watering can
+    ctx.translate(4, 11);
+    ctx.fillStyle = "#d9854a";
+    ctx.beginPath();
+    ctx.roundRect(-4, -3, 9, 8, 2);
+    ctx.fill();
+    ctx.strokeStyle = "#d9854a";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(4, 1);
+    ctx.lineTo(10, -4);
+    ctx.stroke();
+    ctx.restore();
+
+    ctx.restore();
+  }
+
   function render() {
     const { width, height } = gameState;
     ctx.clearRect(0, 0, width, height);
@@ -742,6 +935,7 @@
     drawSkyAndHills(width, height);
     drawTerrace(width, height);
     drawBonsai(width, height);
+    drawPlayer();
     drawStroboscope(width, height);
     drawPetals();
   }
@@ -787,6 +981,11 @@
     overlay.btnRestart.addEventListener("click", () => resetState("playing"));
 
     window.addEventListener("keydown", (event) => {
+      if (event.code === "ArrowLeft" || event.code === "KeyA") gameState.keys.left = true;
+      if (event.code === "ArrowRight" || event.code === "KeyD") gameState.keys.right = true;
+      if (event.code === "ArrowUp" || event.code === "KeyW") gameState.keys.up = true;
+      if (event.code === "ArrowDown" || event.code === "KeyS") gameState.keys.down = true;
+
       if (event.code === "Space") {
         event.preventDefault();
         if (gameState.mode === "playing") {
@@ -799,6 +998,13 @@
       } else if (event.code === "KeyR") {
         resetState("playing");
       }
+    });
+
+    window.addEventListener("keyup", (event) => {
+      if (event.code === "ArrowLeft" || event.code === "KeyA") gameState.keys.left = false;
+      if (event.code === "ArrowRight" || event.code === "KeyD") gameState.keys.right = false;
+      if (event.code === "ArrowUp" || event.code === "KeyW") gameState.keys.up = false;
+      if (event.code === "ArrowDown" || event.code === "KeyS") gameState.keys.down = false;
     });
 
     gameState.lastTimestamp = performance.now();
