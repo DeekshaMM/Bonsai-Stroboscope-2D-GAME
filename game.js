@@ -457,8 +457,7 @@
     for (const gear of gameState.gears) {
       if (gear.freezeTimer > 0) {
         gear.freezeTimer = Math.max(0, gear.freezeTimer - dt);
-        // Almost frozen in stroboscope light
-        gear.angle += gear.baseSpeed * 0.06 * dt;
+        // Fully frozen in stroboscope light
       } else {
         const linked = gameState.shutterDiscs.find((d) => d.id === gear.linkedDiscId);
         const speedFactor = linked ? [0.42, 0.75, 1.0][linked.speedLevel] : 1;
@@ -1323,6 +1322,7 @@
   function drawTerraceGears() {
     for (const gear of gameState.gears) {
       const gapOpen = isGearGapOpen(gear);
+      const isFrozen = gear.freezeTimer > 0;
       const sector = (Math.PI * 2) / gear.teeth;
       const toothArc = sector * 0.36;
 
@@ -1335,6 +1335,24 @@
       ctx.arc(0, 5, gear.outerR, 0, Math.PI * 2);
       ctx.fill();
 
+      // Clear frozen stroboscope halo & remaining-freeze timer ring
+      if (isFrozen) {
+        const ratio = Math.min(1, gear.freezeTimer / 2.1);
+        const pulse = 0.75 + Math.sin(gameState.time * 12) * 0.2;
+        ctx.strokeStyle = `rgba(145, 240, 255, ${0.55 * pulse})`;
+        ctx.lineWidth = 8;
+        ctx.beginPath();
+        ctx.arc(0, 0, gear.outerR + 8, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Countdown progress arc
+        ctx.strokeStyle = "#7cf2ff";
+        ctx.lineWidth = 3.5;
+        ctx.beginPath();
+        ctx.arc(0, 0, gear.outerR + 8, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ratio);
+        ctx.stroke();
+      }
+
       ctx.save();
       ctx.rotate(gear.angle);
 
@@ -1342,9 +1360,9 @@
       for (let i = 0; i < gear.teeth; i += 1) {
         const gapStart = i * sector + toothArc * 0.5;
         const gapEnd = (i + 1) * sector - toothArc * 0.5;
-        ctx.fillStyle = "rgba(110, 224, 130, 0.42)";
-        ctx.strokeStyle = "rgba(182, 255, 194, 0.85)";
-        ctx.lineWidth = 2;
+        ctx.fillStyle = isFrozen ? "rgba(122, 247, 148, 0.8)" : "rgba(110, 224, 130, 0.42)";
+        ctx.strokeStyle = isFrozen ? "#eaffef" : "rgba(182, 255, 194, 0.85)";
+        ctx.lineWidth = isFrozen ? 2.5 : 2;
         ctx.beginPath();
         ctx.arc(0, 0, gear.outerR - 2, gapStart, gapEnd);
         ctx.arc(0, 0, gear.innerR, gapEnd, gapStart, true);
@@ -1353,11 +1371,11 @@
         ctx.stroke();
       }
 
-      // Solid fast-spinning metallic gear teeth
+      // Solid fast-spinning metallic gear teeth (tinted icy-slate when frozen)
       for (let i = 0; i < gear.teeth; i += 1) {
         const mid = i * sector;
-        ctx.fillStyle = "#5c4a3c";
-        ctx.strokeStyle = "#d9a959";
+        ctx.fillStyle = isFrozen ? "#4b6b78" : "#5c4a3c";
+        ctx.strokeStyle = isFrozen ? "#b8f2ff" : "#d9a959";
         ctx.lineWidth = 2;
         ctx.beginPath();
         ctx.arc(0, 0, gear.outerR, mid - toothArc * 0.5, mid + toothArc * 0.5);
@@ -1368,30 +1386,32 @@
       }
 
       // Inner gear ring & hub
-      ctx.fillStyle = "#463a30";
+      ctx.fillStyle = isFrozen ? "#36505b" : "#463a30";
       ctx.beginPath();
       ctx.arc(0, 0, gear.innerR, 0, Math.PI * 2);
       ctx.fill();
-      ctx.strokeStyle = "#c99a3e";
+      ctx.strokeStyle = isFrozen ? "#7cf2ff" : "#c99a3e";
       ctx.lineWidth = 2.5;
       ctx.stroke();
 
-      ctx.fillStyle = gapOpen ? "#74e886" : "#f07167";
+      ctx.fillStyle = isFrozen ? "#9effc6" : gapOpen ? "#74e886" : "#f07167";
       ctx.beginPath();
       ctx.arc(0, 0, 7, 0, Math.PI * 2);
       ctx.fill();
 
       ctx.restore();
 
-      // Clear crossing status indicator ring above gear hub
+      // Clear crossing status indicator badge above gear hub
       ctx.font = "700 10px 'Segoe UI', system-ui, sans-serif";
       ctx.textAlign = "center";
-      ctx.fillStyle = "rgba(35, 32, 28, 0.82)";
+      const badgeW = isFrozen ? 84 : 48;
+      const badgeText = isFrozen ? (gapOpen ? "FROZEN • GAP" : "FROZEN") : (gapOpen ? "GAP" : "WAIT");
+      ctx.fillStyle = isFrozen ? "rgba(22, 54, 66, 0.9)" : "rgba(35, 32, 28, 0.82)";
       ctx.beginPath();
-      ctx.roundRect(-24, -gear.outerR - 20, 48, 16, 6);
+      ctx.roundRect(-badgeW / 2, -gear.outerR - 22, badgeW, 17, 6);
       ctx.fill();
-      ctx.fillStyle = gapOpen ? "#88f298" : "#ff9b93";
-      ctx.fillText(gapOpen ? "GAP" : "WAIT", 0, -gear.outerR - 8);
+      ctx.fillStyle = isFrozen ? "#98f5ff" : gapOpen ? "#88f298" : "#ff9b93";
+      ctx.fillText(badgeText, 0, -gear.outerR - 10);
 
       ctx.restore();
     }
