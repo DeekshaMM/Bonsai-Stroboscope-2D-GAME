@@ -382,19 +382,31 @@
           life: 0.45,
           maxLife: 0.45,
         });
-        linkedGear.freezeTimer = 2.1;
-        gameState.strobe.flashAlpha = 0.28;
         const aligned = isGearGapOpen(linkedGear);
         if (aligned) {
-          gameState.score += 80;
-          gameState.interactHint = `Strobe Freeze! Gap Open (+80)`;
+          linkedGear.freezeTimer = 2.6;
+          gameState.combo += 1;
+          const pts = 120 + gameState.combo * 15;
+          gameState.score += pts;
+          gameState.bestScore = Math.max(gameState.bestScore, gameState.score);
+          gameState.interactHint = `ALIGNED! +${pts}`;
           gameState.gearStatus = "Frozen";
           gameState.gearStateKey = "synced";
+          spawnRipple("#7cf2ff", 2.0);
         } else {
-          gameState.score += 25;
-          gameState.interactHint = `${disc.label}: Flash (${labels[disc.speedLevel]})`;
-          gameState.gearStatus = "Slowed";
-          gameState.gearStateKey = "sweeping";
+          linkedGear.freezeTimer = 0;
+          gameState.combo = 0;
+          gameState.lives = Math.max(0, gameState.lives - 1);
+          gameState.interactHint = "MISSED GAP! Try again";
+          gameState.gearStatus = "Off-Beat";
+          gameState.gearStateKey = "miss";
+          spawnRipple("#f07167", 1.5);
+          if (gameState.lives <= 0) {
+            gameState.mode = "gameover";
+            gameState.gearStatus = "Stopped";
+            gameState.gearStateKey = "stopped";
+            syncOverlay();
+          }
         }
       } else {
         gameState.score += 25;
@@ -1399,6 +1411,20 @@
       ctx.arc(0, 0, 7, 0, Math.PI * 2);
       ctx.fill();
 
+      ctx.restore();
+
+      // Golden crossing position marker at bottom of gear (target alignment point)
+      ctx.save();
+      ctx.fillStyle = gapOpen ? "#74e886" : "#ffd166";
+      ctx.strokeStyle = "#2b2924";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(0, gear.outerR - 2);
+      ctx.lineTo(-7, gear.outerR + 10);
+      ctx.lineTo(7, gear.outerR + 10);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
       ctx.restore();
 
       // Clear crossing status indicator badge above gear hub
