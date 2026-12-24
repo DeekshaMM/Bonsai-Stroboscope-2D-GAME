@@ -92,9 +92,12 @@
 
     // Overgrowing branch knot obstacles that block direct paths across the terrace
     branchKnots: [
-      { id: "k1", x: 406, y: 408, r: 21, bumpTimer: 0 },
-      { id: "k2", x: 554, y: 408, r: 21, bumpTimer: 0 },
-      { id: "k3", x: 300, y: 438, r: 17, bumpTimer: 0 },
+      { id: "k1", x: 406, y: 408, r: 21, bumpTimer: 0, minLevel: 1 },
+      { id: "k2", x: 554, y: 408, r: 21, bumpTimer: 0, minLevel: 1 },
+      { id: "k3", x: 300, y: 438, r: 17, bumpTimer: 0, minLevel: 1 },
+      // Level 2+ split-lane branch knot obstacles
+      { id: "k4", x: 480, y: 420, r: 16, bumpTimer: 0, minLevel: 2 },
+      { id: "k5", x: 650, y: 438, r: 17, bumpTimer: 0, minLevel: 2 },
     ],
     knotBumpCooldown: 0,
 
@@ -105,10 +108,11 @@
     ],
 
     // Fast-spinning gears placed across the narrow bridge paths with clear safe gaps
-    // Level 1 uses only the calm single main gear (g1); g2 activates at Level 2+
+    // Level 1 uses only the calm single main gear (g1); g2 & g3 activate at Level 2+
     gears: [
       { id: "g1", x: 271, y: 382, outerR: 38, innerR: 22, teeth: 4, angle: 0, baseSpeed: 1.55, linkedDiscId: "d1", freezeTimer: 0, minLevel: 1 },
       { id: "g2", x: 689, y: 382, outerR: 38, innerR: 22, teeth: 4, angle: 0.78, baseSpeed: -2.4, linkedDiscId: "d2", freezeTimer: 0, minLevel: 2 },
+      { id: "g3", x: 480, y: 382, outerR: 28, innerR: 16, teeth: 4, angle: 0.35, baseSpeed: 2.9, linkedDiscId: "d3", freezeTimer: 0, minLevel: 2 },
     ],
 
     strobeBeams: [],
@@ -397,6 +401,7 @@
 
   function findBlockingKnot(x, y) {
     for (const knot of gameState.branchKnots) {
+      if (knot.minLevel && gameState.level < knot.minLevel) continue;
       if (Math.hypot(x - knot.x, y - knot.y) < knot.r + 10) {
         return knot;
       }
@@ -647,7 +652,7 @@
       syncHUD();
     }
     if (gameState.emp.timer <= 0) {
-      gameState.emp.timer = gameState.emp.interval;
+      gameState.emp.timer = gameState.level >= 2 ? 7.2 : gameState.emp.interval;
       const targetSw =
         gameState.switches.find((s) => s.id === gameState.emp.lastUsedSwitchId) ||
         gameState.switches[0];
@@ -1798,6 +1803,7 @@
 
   function drawBranchKnots() {
     for (const knot of gameState.branchKnots) {
+      if (knot.minLevel && gameState.level < knot.minLevel) continue;
       const isBumped = knot.bumpTimer > 0;
       const shakeX = isBumped ? Math.sin(gameState.time * 48) * 3.5 * (knot.bumpTimer / 0.45) : 0;
 
