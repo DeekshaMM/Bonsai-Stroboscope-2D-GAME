@@ -92,10 +92,11 @@
 
     // Overgrowing branch knot obstacles that block direct paths across the terrace
     branchKnots: [
-      { id: "k1", x: 406, y: 408, r: 21 },
-      { id: "k2", x: 554, y: 408, r: 21 },
-      { id: "k3", x: 300, y: 438, r: 17 },
+      { id: "k1", x: 406, y: 408, r: 21, bumpTimer: 0 },
+      { id: "k2", x: 554, y: 408, r: 21, bumpTimer: 0 },
+      { id: "k3", x: 300, y: 438, r: 17, bumpTimer: 0 },
     ],
+    knotBumpCooldown: 0,
 
     shutterDiscs: [
       { id: "d1", label: "West Shutter", x: 205, y: 356, radius: 24, angle: 0, speedLevel: 1, speeds: [0.8, 1.8, 3.0], cooldown: 0, cooldownMax: 1.6, flashAnim: 0 },
@@ -366,6 +367,15 @@
     }
   }
 
+  function findBlockingKnot(x, y) {
+    for (const knot of gameState.branchKnots) {
+      if (Math.hypot(x - knot.x, y - knot.y) < knot.r + 10) {
+        return knot;
+      }
+    }
+    return null;
+  }
+
   function isPointWalkable(x, y) {
     const pad = 10;
     let inZone = false;
@@ -378,12 +388,7 @@
     if (!inZone) return false;
 
     // Block movement through overgrowing branch knot obstacles
-    for (const knot of gameState.branchKnots) {
-      if (Math.hypot(x - knot.x, y - knot.y) < knot.r + 10) {
-        return false;
-      }
-    }
-    return true;
+    return !findBlockingKnot(x, y);
   }
 
   function getCanvasPoint(event) {
@@ -655,19 +660,41 @@
     player.vx += (targetVx - player.vx) * smoothing;
     player.vy += (targetVy - player.vy) * smoothing;
 
-    // Collision boundary check along platforms & narrow connecting paths
+    // Decay branch knot collision bump feedback
+    for (const knot of gameState.branchKnots) {
+      if (knot.bumpTimer > 0) {
+        knot.bumpTimer = Math.max(0, knot.bumpTimer - dt);
+      }
+    }
+    gameState.knotBumpCooldown = Math.max(0, gameState.knotBumpCooldown - dt);
+
+    // Collision boundary check along platforms, narrow bridges & branch knots
     const nextX = player.x + player.vx * dt;
     const nextY = player.y + player.vy * dt;
 
     if (isPointWalkable(nextX, player.y)) {
       player.x = nextX;
     } else {
+      const hitKnot = findBlockingKnot(nextX, player.y);
+      if (hitKnot && gameState.knotBumpCooldown <= 0 && Math.abs(player.vx) > 20) {
+        hitKnot.bumpTimer = 0.45;
+        gameState.knotBumpCooldown = 0.55;
+        gameState.interactHint = "Blocked by Branch Knot";
+        gameState.interactHintTimer = 0.8;
+      }
       player.vx = 0;
     }
 
     if (isPointWalkable(player.x, nextY)) {
       player.y = nextY;
     } else {
+      const hitKnot = findBlockingKnot(player.x, nextY);
+      if (hitKnot && gameState.knotBumpCooldown <= 0 && Math.abs(player.vy) > 20) {
+        hitKnot.bumpTimer = 0.45;
+        gameState.knotBumpCooldown = 0.55;
+        gameState.interactHint = "Blocked by Branch Knot";
+        gameState.interactHintTimer = 0.8;
+      }
       player.vy = 0;
     }
 
@@ -1708,8 +1735,21 @@
 
   function drawBranchKnots() {
     for (const knot of gameState.branchKnots) {
+      const isBumped = knot.bumpTimer > 0;
+      const shakeX = isBumped ? Math.sin(gameState.time * 48) * 3.5 * (knot.bumpTimer / 0.45) : 0;
+
       ctx.save();
-      ctx.translate(knot.x, knot.y);
+      ctx.translate(knot.x + shakeX, knot.y);
+
+      // Warning ring when player bumps into the branch knot
+      if (isBumped) {
+        const alpha = Math.min(1, knot.bumpTimer * 2.4);
+        ctx.strokeStyle = `rgba(240, 128, 96, ${alpha})`;
+        ctx.lineWidth = 3.5;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, knot.r + 7, knot.r * 0.72 + 6, -0.15, 0, Math.PI * 2);
+        ctx.stroke();
+      }
 
       // Ground shadow
       ctx.fillStyle = "rgba(38, 46, 32, 0.28)";
