@@ -394,7 +394,7 @@
         overlay.kicker.textContent = "Forest Seal Restored";
         overlay.title.textContent = "Level 2 Cleared!";
         overlay.text.textContent =
-          `You froze the forest gears, activated the West and East switches, and crossed safely to the exit. Level 3 is unlocked! Score: ${gameState.score}`;
+          `You froze the West, Heartwood, and East gears, activated the correct switches, crossed both moving platforms, and avoided the swinging vines. The Forest Exit is open — Level 3 is unlocked! Score: ${gameState.score}`;
         overlay.btnStart.textContent = "Enter Level 3";
       } else {
         overlay.kicker.textContent = "Objective Complete";
