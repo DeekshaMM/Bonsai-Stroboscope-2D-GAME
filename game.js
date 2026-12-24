@@ -258,6 +258,7 @@
 
   function syncHUD() {
     hud.level.textContent = String(gameState.level);
+    document.body.classList.toggle("forest-level", gameState.level >= 2);
     hud.score.textContent = String(gameState.score);
     hud.gear.textContent = gameState.gearStatus;
     hud.gearCard.dataset.status = gameState.gearStateKey;
@@ -971,6 +972,284 @@
     drawMiniTree(w * 0.27, h * 0.58, 0.72, "#2f7d4c", "#58b06d", null);      // emerald pine
     drawMiniTree(w * 0.78, h * 0.56, 0.88, "#d95f43", "#f48c5f", "#ffd166"); // autumn maple
     drawMiniTree(w * 0.88, h * 0.57, 0.7, "#e07a9a", "#f7a8be", "#ffe0e9");  // cherry tree
+  }
+
+  function drawForestSky(w, h) {
+    const sky = ctx.createLinearGradient(0, 0, 0, h);
+    sky.addColorStop(0, "#07111e");
+    sky.addColorStop(0.55, "#102333");
+    sky.addColorStop(1, "#183a42");
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, w, h);
+
+    const moonGlow = ctx.createRadialGradient(w * 0.78, 95, 4, w * 0.78, 95, 190);
+    moonGlow.addColorStop(0, "rgba(151, 221, 255, 0.22)");
+    moonGlow.addColorStop(1, "rgba(85, 180, 214, 0)");
+    ctx.fillStyle = moonGlow;
+    ctx.fillRect(0, 0, w, h);
+
+    ctx.fillStyle = "rgba(196, 232, 255, 0.8)";
+    ctx.beginPath();
+    ctx.arc(w * 0.78, 95, 25, 0, Math.PI * 2);
+    ctx.fill();
+
+    for (let i = 0; i < 48; i += 1) {
+      const x = (i * 197 + 31) % w;
+      const y = (i * 83 + 17) % 250;
+      const twinkle = 0.3 + (Math.sin(gameState.time * 1.4 + i) + 1) * 0.25;
+      ctx.fillStyle = `rgba(190, 231, 255, ${twinkle})`;
+      ctx.beginPath();
+      ctx.arc(x, y, i % 7 === 0 ? 1.7 : 1, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    drawForestTreeSilhouette(28, 380, 1.15);
+    drawForestTreeSilhouette(135, 344, 0.78);
+    drawForestTreeSilhouette(864, 360, 0.9);
+    drawForestTreeSilhouette(948, 390, 1.24);
+
+    ctx.fillStyle = "rgba(75, 156, 166, 0.08)";
+    ctx.beginPath();
+    ctx.ellipse(w * 0.5, h * 0.69, w * 0.62, 47, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "rgba(114, 198, 185, 0.07)";
+    ctx.beginPath();
+    ctx.ellipse(w * 0.48, h * 0.77, w * 0.58, 34, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  function drawForestTreeSilhouette(x, baseY, scale) {
+    ctx.save();
+    ctx.translate(x, baseY);
+    ctx.scale(scale, scale);
+    ctx.fillStyle = "#101d25";
+    ctx.beginPath();
+    ctx.moveTo(-12, 0);
+    ctx.lineTo(-7, -155);
+    ctx.lineTo(-28, -188);
+    ctx.lineTo(-4, -177);
+    ctx.lineTo(1, -232);
+    ctx.lineTo(15, -177);
+    ctx.lineTo(38, -201);
+    ctx.lineTo(19, -159);
+    ctx.lineTo(25, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawForestPlatforms(w, h) {
+    drawForestIsland(54, 300, 250, 84);
+    drawForestIsland(656, 300, 250, 84);
+    drawForestIsland(126, 356, 708, 134);
+    drawForestBridge(235, 350, 72, 65);
+    drawForestBridge(653, 350, 72, 65);
+
+    ctx.save();
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.strokeStyle = "rgba(31, 98, 112, 0.85)";
+    ctx.shadowColor = "#5ce9e2";
+    ctx.shadowBlur = 17;
+    ctx.lineWidth = 28;
+    ctx.beginPath();
+    ctx.moveTo(w * 0.17, h * 0.7);
+    ctx.bezierCurveTo(w * 0.3, h * 0.68, w * 0.31, h * 0.83, w * 0.46, h * 0.82);
+    ctx.bezierCurveTo(w * 0.62, h * 0.82, w * 0.66, h * 0.69, w * 0.83, h * 0.72);
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = "rgba(130, 248, 231, 0.55)";
+    ctx.lineWidth = 2;
+    ctx.setLineDash([3, 12]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.restore();
+
+    for (let i = 0; i < 11; i += 1) {
+      const x = 186 + i * 57;
+      const y = 390 + Math.sin(i * 0.9) * 19;
+      ctx.fillStyle = "rgba(155, 255, 238, 0.72)";
+      ctx.shadowColor = "#74ffe7";
+      ctx.shadowBlur = 12;
+      ctx.beginPath();
+      ctx.ellipse(x, y, 3.2, 1.8, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.shadowBlur = 0;
+    }
+
+    drawForestTree(172, 353, 0.75);
+    drawForestTree(786, 353, 0.72);
+    drawForestTree(480, 358, 0.54);
+    drawBlueMushroom(109, 333, 1);
+    drawBlueMushroom(140, 337, 0.72);
+    drawBlueMushroom(830, 333, 0.92);
+    drawBlueMushroom(800, 339, 0.65);
+    drawBlueMushroom(225, 457, 0.76);
+    drawBlueMushroom(735, 459, 0.8);
+    drawGlowingPlant(340, 455);
+    drawGlowingPlant(622, 457);
+    drawGlowingPlant(270, 348);
+    drawGlowingPlant(691, 348);
+  }
+
+  function drawForestIsland(x, y, w, h) {
+    ctx.save();
+    ctx.shadowColor = "rgba(55, 207, 220, 0.34)";
+    ctx.shadowBlur = 20;
+    ctx.fillStyle = "#152b3a";
+    ctx.beginPath();
+    ctx.roundRect(x, y + 15, w, h - 12, 25);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+
+    ctx.fillStyle = "#314b4c";
+    ctx.beginPath();
+    ctx.moveTo(x + 10, y + 23);
+    ctx.lineTo(x + 37, y + h);
+    ctx.lineTo(x + w * 0.38, y + h - 8);
+    ctx.lineTo(x + w * 0.62, y + h + 4);
+    ctx.lineTo(x + w - 24, y + h - 6);
+    ctx.lineTo(x + w - 8, y + 21);
+    ctx.closePath();
+    ctx.fill();
+
+    const moss = ctx.createLinearGradient(0, y, 0, y + 34);
+    moss.addColorStop(0, "#548c78");
+    moss.addColorStop(1, "#254e4b");
+    ctx.fillStyle = moss;
+    ctx.beginPath();
+    ctx.roundRect(x - 5, y, w + 10, 34, 18);
+    ctx.fill();
+    ctx.strokeStyle = "rgba(147, 255, 219, 0.5)";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(x - 4, y + 1, w + 8, 31, 17);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawForestBridge(x, y, w, h) {
+    ctx.save();
+    ctx.shadowColor = "rgba(85, 239, 230, 0.45)";
+    ctx.shadowBlur = 12;
+    ctx.fillStyle = "#315854";
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, 12);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = "rgba(142, 255, 230, 0.6)";
+    ctx.lineWidth = 2;
+    ctx.setLineDash([4, 7]);
+    ctx.beginPath();
+    ctx.moveTo(x + 12, y + 5);
+    ctx.lineTo(x + 12, y + h - 5);
+    ctx.moveTo(x + w - 12, y + 5);
+    ctx.lineTo(x + w - 12, y + h - 5);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.restore();
+  }
+
+  function drawForestTree(x, y, scale) {
+    const sway = Math.sin(gameState.time * 0.8 + x) * 0.025;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(scale, scale);
+    ctx.rotate(sway);
+    ctx.lineCap = "round";
+    ctx.strokeStyle = "#493c39";
+    ctx.lineWidth = 13;
+    ctx.beginPath();
+    ctx.moveTo(0, 5);
+    ctx.bezierCurveTo(-10, -31, 16, -57, 3, -102);
+    ctx.moveTo(1, -46);
+    ctx.quadraticCurveTo(-32, -61, -42, -80);
+    ctx.moveTo(4, -67);
+    ctx.quadraticCurveTo(32, -78, 42, -98);
+    ctx.stroke();
+
+    const canopy = [[-30, -83, 31], [20, -99, 34], [-4, -123, 32], [40, -74, 24]];
+    for (let i = 0; i < canopy.length; i += 1) {
+      const [cx, cy, radius] = canopy[i];
+      ctx.fillStyle = i % 2 ? "#17685f" : "#1d8170";
+      ctx.shadowColor = "#55f4d0";
+      ctx.shadowBlur = 20;
+      ctx.beginPath();
+      ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = "rgba(162, 255, 219, 0.65)";
+      ctx.beginPath();
+      ctx.arc(cx - 8, cy - 9, 3, 0, Math.PI * 2);
+      ctx.arc(cx + 9, cy + 6, 2.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function drawBlueMushroom(x, y, scale) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(scale, scale);
+    ctx.shadowColor = "#48bfff";
+    ctx.shadowBlur = 15;
+    ctx.fillStyle = "#b5dff2";
+    ctx.beginPath();
+    ctx.roundRect(-4, -12, 8, 13, 4);
+    ctx.fill();
+    ctx.fillStyle = "#2587d0";
+    ctx.beginPath();
+    ctx.ellipse(0, -13, 13, 7, 0, Math.PI, Math.PI * 2);
+    ctx.quadraticCurveTo(12, -6, 0, -6);
+    ctx.quadraticCurveTo(-12, -6, -13, -13);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = "#c8f7ff";
+    ctx.beginPath();
+    ctx.arc(-5, -14, 1.5, 0, Math.PI * 2);
+    ctx.arc(4, -12, 1.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawGlowingPlant(x, y) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.strokeStyle = "#78dca6";
+    ctx.lineWidth = 2;
+    ctx.shadowColor = "#67ffb5";
+    ctx.shadowBlur = 12;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.quadraticCurveTo(-2, -11, -8, -15);
+    ctx.moveTo(0, 0);
+    ctx.quadraticCurveTo(2, -13, 8, -19);
+    ctx.moveTo(0, 0);
+    ctx.quadraticCurveTo(0, -10, 0, -22);
+    ctx.stroke();
+    ctx.fillStyle = "#b8ffbd";
+    ctx.beginPath();
+    ctx.arc(-8, -15, 2.2, 0, Math.PI * 2);
+    ctx.arc(8, -19, 2.2, 0, Math.PI * 2);
+    ctx.arc(0, -22, 2.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawForestMotes() {
+    for (let i = 0; i < 32; i += 1) {
+      const phase = gameState.time * (0.32 + (i % 5) * 0.08) + i * 2.17;
+      const x = (i * 149 + Math.sin(phase) * 22 + 960) % 960;
+      const y = 70 + ((i * 97 + Math.cos(phase * 0.8) * 25 + gameState.time * (8 + i % 7)) % 420);
+      const radius = 1.2 + (i % 3) * 0.6;
+      ctx.fillStyle = i % 4 === 0 ? "rgba(146, 205, 255, 0.8)" : "rgba(129, 255, 211, 0.78)";
+      ctx.shadowColor = i % 4 === 0 ? "#70beff" : "#71ffd5";
+      ctx.shadowBlur = 11;
+      ctx.beginPath();
+      ctx.arc(x, y, radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.shadowBlur = 0;
+    }
   }
 
   function drawNarrowBridgePath(x, y, w, h) {
@@ -1949,14 +2228,23 @@
     const { width, height } = gameState;
     ctx.clearRect(0, 0, width, height);
 
-    drawSkyAndHills(width, height);
-    drawTerrace(width, height);
+    if (gameState.level >= 2) {
+      drawForestSky(width, height);
+      drawForestPlatforms(width, height);
+    } else {
+      drawSkyAndHills(width, height);
+      drawTerrace(width, height);
+    }
     drawLevelExit();
     drawBranchKnots();
     drawTerraceGears();
     drawStrobeBeams();
     drawTerraceInteractables();
-    drawBonsai(width, height);
+    if (gameState.level >= 2) {
+      drawForestMotes();
+    } else {
+      drawBonsai(width, height);
+    }
     drawPlayer();
     drawStroboscope(width, height);
     drawPetals();
