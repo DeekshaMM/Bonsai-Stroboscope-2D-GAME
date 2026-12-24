@@ -90,6 +90,13 @@
       { name: "east-terrace", x: 668, y: 312, w: 220, h: 66 },
     ],
 
+    // Overgrowing branch knot obstacles that block direct paths across the terrace
+    branchKnots: [
+      { id: "k1", x: 406, y: 408, r: 21 },
+      { id: "k2", x: 554, y: 408, r: 21 },
+      { id: "k3", x: 300, y: 438, r: 17 },
+    ],
+
     shutterDiscs: [
       { id: "d1", label: "West Shutter", x: 205, y: 356, radius: 24, angle: 0, speedLevel: 1, speeds: [0.8, 1.8, 3.0], cooldown: 0, cooldownMax: 1.6, flashAnim: 0 },
       { id: "d2", label: "East Shutter", x: 755, y: 358, radius: 24, angle: 0.9, speedLevel: 0, speeds: [0.8, 1.8, 3.0], cooldown: 0, cooldownMax: 1.6, flashAnim: 0 },
@@ -361,12 +368,22 @@
 
   function isPointWalkable(x, y) {
     const pad = 10;
+    let inZone = false;
     for (const z of gameState.walkableZones) {
       if (x >= z.x + pad && x <= z.x + z.w - pad && y >= z.y + pad && y <= z.y + z.h - pad) {
-        return true;
+        inZone = true;
+        break;
       }
     }
-    return false;
+    if (!inZone) return false;
+
+    // Block movement through overgrowing branch knot obstacles
+    for (const knot of gameState.branchKnots) {
+      if (Math.hypot(x - knot.x, y - knot.y) < knot.r + 10) {
+        return false;
+      }
+    }
+    return true;
   }
 
   function getCanvasPoint(event) {
@@ -1689,12 +1706,65 @@
     }
   }
 
+  function drawBranchKnots() {
+    for (const knot of gameState.branchKnots) {
+      ctx.save();
+      ctx.translate(knot.x, knot.y);
+
+      // Ground shadow
+      ctx.fillStyle = "rgba(38, 46, 32, 0.28)";
+      ctx.beginPath();
+      ctx.ellipse(0, 6, knot.r + 4, knot.r * 0.52, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Twisted woody knot body
+      ctx.fillStyle = "#5c3f2b";
+      ctx.beginPath();
+      ctx.ellipse(0, 0, knot.r, knot.r * 0.68, -0.15, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Bark swirl ridges
+      ctx.strokeStyle = "#8a6142";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(-2, -1, knot.r * 0.58, 0.2, Math.PI * 1.4);
+      ctx.stroke();
+
+      ctx.strokeStyle = "#3e2a1c";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(3, 1, knot.r * 0.36, 0.8, Math.PI * 1.85);
+      ctx.stroke();
+
+      // Moss & tiny overgrown leaf sprouts
+      ctx.fillStyle = "#5ca34e";
+      ctx.beginPath();
+      ctx.ellipse(-knot.r * 0.45, -knot.r * 0.25, 7, 4.5, -0.4, 0, Math.PI * 2);
+      ctx.ellipse(knot.r * 0.4, -knot.r * 0.2, 6, 4, 0.35, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = "#8fd471";
+      ctx.beginPath();
+      ctx.ellipse(-knot.r * 0.45, -knot.r * 0.35, 4.5, 2.5, -0.4, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Tiny blossom accent
+      ctx.fillStyle = "#f29cb0";
+      ctx.beginPath();
+      ctx.arc(knot.r * 0.48, -knot.r * 0.32, 2.6, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.restore();
+    }
+  }
+
   function render() {
     const { width, height } = gameState;
     ctx.clearRect(0, 0, width, height);
 
     drawSkyAndHills(width, height);
     drawTerrace(width, height);
+    drawBranchKnots();
     drawTerraceGears();
     drawStrobeBeams();
     drawTerraceInteractables();
