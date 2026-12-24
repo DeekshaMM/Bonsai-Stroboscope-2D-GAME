@@ -103,8 +103,9 @@
     strobeBeams: [],
 
     switches: [
-      { id: "s1", label: "Lantern Switch", x: 352, y: 398, on: false },
-      { id: "s2", label: "Strobe Switch", x: 612, y: 396, on: true },
+      { id: "s1", label: "West Switch", x: 352, y: 398, on: false, discIds: ["d1"] },
+      { id: "s2", label: "Array Switch", x: 480, y: 452, on: false, discIds: ["d1", "d3", "d2"] },
+      { id: "s3", label: "East Switch", x: 612, y: 396, on: true, discIds: ["d2"] },
     ],
 
     hoverPos: { x: -100, y: -100 },
@@ -438,11 +439,28 @@
     } else if (target.type === "switch") {
       const sw = target.item;
       sw.on = !sw.on;
-      gameState.interactHint = `${sw.label}: ${sw.on ? "ON" : "OFF"}`;
-      gameState.interactHintTimer = 1.2;
+      let firedCount = 0;
+
+      // Trigger the linked shutter disc stroboscope array
+      if (sw.discIds && sw.discIds.length > 0) {
+        for (const discId of sw.discIds) {
+          const disc = gameState.shutterDiscs.find((d) => d.id === discId);
+          if (disc && disc.cooldown <= 0) {
+            interactWithTarget({ type: "disc", item: disc });
+            firedCount += 1;
+          }
+        }
+      }
+
+      if (firedCount > 0) {
+        gameState.interactHint = `${sw.label}: Fired ${firedCount} Disc${firedCount > 1 ? "s" : ""}`;
+      } else {
+        gameState.interactHint = `${sw.label}: ${sw.on ? "ON" : "OFF"}`;
+      }
+      gameState.interactHintTimer = 1.3;
       gameState.score += 15;
       gameState.level = 1 + Math.floor(gameState.score / 500);
-      gameState.gearStatus = sw.on ? "Active" : "Sweeping";
+      gameState.gearStatus = firedCount > 0 ? "Array Fired" : sw.on ? "Active" : "Sweeping";
       gameState.gearStateKey = sw.on ? "synced" : "sweeping";
       spawnRipple(sw.on ? "#5c9e52" : "#8f8d84", 1.5);
       syncHUD();
@@ -1301,10 +1319,28 @@
       }
     }
 
-    // Interactive garden switches
+    // Interactive garden switches (with subtle conduit lines to controlled shutter discs)
     for (const sw of switches) {
       const isNear = nearby && nearby.type === "switch" && nearby.item.id === sw.id;
       const isHover = Math.hypot(hoverPos.x - sw.x, hoverPos.y - sw.y) < 24;
+
+      if (sw.discIds && (isNear || isHover || sw.on)) {
+        for (const discId of sw.discIds) {
+          const disc = shutterDiscs.find((d) => d.id === discId);
+          if (!disc) continue;
+          ctx.save();
+          ctx.strokeStyle = isNear || isHover
+            ? "rgba(255, 224, 112, 0.72)"
+            : "rgba(116, 232, 134, 0.35)";
+          ctx.lineWidth = isNear || isHover ? 2.5 : 1.5;
+          ctx.setLineDash([5, 5]);
+          ctx.beginPath();
+          ctx.moveTo(sw.x, sw.y);
+          ctx.lineTo(disc.x, disc.y);
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
 
       ctx.save();
       ctx.translate(sw.x, sw.y);
