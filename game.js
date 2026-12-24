@@ -102,6 +102,8 @@
       { id: "k5", x: 650, y: 438, r: 17, bumpTimer: 0, minLevel: 2 },
       { id: "k6", x: 330, y: 440, r: 13, bumpTimer: 0, minLevel: 2 },
       { id: "k7", x: 635, y: 440, r: 13, bumpTimer: 0, minLevel: 2 },
+      { id: "k8", x: 253, y: 328, r: 14, bumpTimer: 0, minLevel: 1 },
+      { id: "k9", x: 707, y: 328, r: 14, bumpTimer: 0, minLevel: 1 },
     ],
     knotBumpCooldown: 0,
 
@@ -336,7 +338,7 @@
     gameState.emp.lastUsedSwitchId = null;
     gameState.emp.wave = null;
     gameState.player.ridingPlatformId = null;
-    gameState.interactHint = "Forest seal: freeze three gears, activate West and East, then reach the exit";
+    gameState.interactHint = "Watch the glowing docks; board each platform as it arrives";
     gameState.interactHintTimer = 3.2;
   }
 
@@ -1442,6 +1444,27 @@
 
   function drawMovingPlatforms() {
     for (const platform of gameState.movingPlatforms) {
+      const trackY = platform.y + platform.h + 12;
+      ctx.save();
+      ctx.strokeStyle = "rgba(110, 231, 220, 0.62)";
+      ctx.lineWidth = 2;
+      ctx.setLineDash([4, 5]);
+      ctx.beginPath();
+      ctx.moveTo(platform.minX + platform.w / 2, trackY);
+      ctx.lineTo(platform.maxX + platform.w / 2, trackY);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      for (const dockX of [platform.minX, platform.maxX]) {
+        const dockPulse = 0.55 + Math.sin(gameState.time * 4 + dockX) * 0.2;
+        ctx.fillStyle = `rgba(158, 255, 222, ${dockPulse})`;
+        ctx.shadowColor = "#74ffe7";
+        ctx.shadowBlur = 9;
+        ctx.beginPath();
+        ctx.arc(dockX + platform.w / 2, trackY, 3.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+
       ctx.save();
       ctx.shadowColor = "#62f2e7";
       ctx.shadowBlur = 17;
@@ -1469,6 +1492,18 @@
         ctx.arc(platform.x + platform.w / 2, runeY, 2.2, 0, Math.PI * 2);
         ctx.fill();
       }
+      ctx.strokeStyle = "rgba(226, 255, 243, 0.95)";
+      ctx.lineWidth = 2.5;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      const arrowX = platform.x + platform.w / 2;
+      const arrowY = platform.y + platform.h / 2;
+      ctx.moveTo(arrowX - platform.direction * 7, arrowY);
+      ctx.lineTo(arrowX + platform.direction * 7, arrowY);
+      ctx.moveTo(arrowX + platform.direction * 2, arrowY - 5);
+      ctx.lineTo(arrowX + platform.direction * 7, arrowY);
+      ctx.lineTo(arrowX + platform.direction * 2, arrowY + 5);
+      ctx.stroke();
       ctx.restore();
 
       const atLeftDock = platform.x === platform.minX && platform.dwellTimer > 0;
@@ -2741,7 +2776,7 @@
     ctx.strokeStyle = "rgba(100, 235, 205, 0.6)";
     ctx.lineWidth = 1.5;
     ctx.beginPath();
-    ctx.roundRect(16, 16, 202, 128, 12);
+    ctx.roundRect(16, 16, 202, 146, 12);
     ctx.fill();
     ctx.stroke();
 
@@ -2749,9 +2784,12 @@
     ctx.textAlign = "left";
     ctx.fillStyle = "#9effde";
     ctx.fillText("FOREST SEAL", 29, 37);
+    ctx.font = "600 9px 'Segoe UI', system-ui, sans-serif";
+    ctx.fillStyle = "#bdd2d5";
+    ctx.fillText("Watch the docks; board as platforms arrive", 29, 51);
     ctx.font = "600 11px 'Segoe UI', system-ui, sans-serif";
     for (let i = 0; i < rows.length; i += 1) {
-      const y = 57 + i * 16;
+      const y = 67 + i * 16;
       ctx.fillStyle = rows[i][1] ? "#92f2bd" : "#bdd2d5";
       ctx.fillText(`${rows[i][1] ? "OK" : "--"}  ${rows[i][0]}`, 29, y);
     }
