@@ -110,9 +110,9 @@
     // Fast-spinning gears placed across the narrow bridge paths with clear safe gaps
     // Level 1 uses only the calm single main gear (g1); g2 & g3 activate at Level 2+
     gears: [
-      { id: "g1", x: 271, y: 382, outerR: 38, innerR: 22, teeth: 4, angle: 0, baseSpeed: 1.55, linkedDiscId: "d1", freezeTimer: 0, minLevel: 1 },
-      { id: "g2", x: 689, y: 382, outerR: 38, innerR: 22, teeth: 4, angle: 0.78, baseSpeed: -2.4, linkedDiscId: "d2", freezeTimer: 0, minLevel: 2 },
-      { id: "g3", x: 480, y: 382, outerR: 28, innerR: 16, teeth: 4, angle: 0.35, baseSpeed: 2.9, linkedDiscId: "d3", freezeTimer: 0, minLevel: 2 },
+      { id: "g1", label: "West Gear", x: 271, y: 382, outerR: 38, innerR: 22, teeth: 4, angle: 0, safeAngle: Math.PI / 2, baseSpeed: 1.55, linkedDiscId: "d1", freezeTimer: 0, minLevel: 1 },
+      { id: "g2", label: "East Gear", x: 689, y: 382, outerR: 38, innerR: 22, teeth: 4, angle: 0.78, safeAngle: -Math.PI / 2, baseSpeed: -2.4, linkedDiscId: "d2", freezeTimer: 0, minLevel: 2 },
+      { id: "g3", label: "Heartwood Gear", x: 480, y: 414, outerR: 30, innerR: 17, teeth: 5, angle: 0.35, safeAngle: 0, baseSpeed: 2.9, linkedDiscId: "d3", freezeTimer: 0, minLevel: 2 },
     ],
 
     strobeBeams: [],
@@ -229,6 +229,9 @@
     for (const disc of gameState.shutterDiscs) {
       disc.cooldown = 0;
       disc.flashAnim = 0;
+    }
+    for (const gear of gameState.gears) {
+      gear.freezeTimer = 0;
     }
     gameState.shutterDiscs[0].speedLevel = 1;
     gameState.shutterDiscs[1].speedLevel = 0;
@@ -410,6 +413,18 @@
     return null;
   }
 
+  function findBlockingGear(x, y) {
+    if (gameState.level < 2) return null;
+    for (const gear of gameState.gears) {
+      if (gear.minLevel && gameState.level < gear.minLevel) continue;
+      if (gear.freezeTimer > 0) continue;
+      if (Math.hypot(x - gear.x, y - gear.y) < gear.outerR + 10) {
+        return gear;
+      }
+    }
+    return null;
+  }
+
   function isPointWalkable(x, y) {
     const pad = 10;
     let inZone = false;
@@ -422,7 +437,7 @@
     if (!inZone) return false;
 
     // Block movement through overgrowing branch knot obstacles
-    return !findBlockingKnot(x, y);
+    return !findBlockingKnot(x, y) && !findBlockingGear(x, y);
   }
 
   function getCanvasPoint(event) {
@@ -434,9 +449,20 @@
   }
 
   function getNearbyInteractable(range = 68) {
-    const { player, shutterDiscs, switches } = gameState;
+    const { player, shutterDiscs, switches, gears } = gameState;
     let closest = null;
     let bestDist = range;
+
+    if (gameState.level >= 2) {
+      for (const gear of gears) {
+        if (gear.minLevel && gameState.level < gear.minLevel) continue;
+        const d = Math.hypot(player.x - gear.x, player.y - gear.y);
+        if (d <= gear.outerR + 18 && d < bestDist) {
+          bestDist = d;
+          closest = { type: "gear", item: gear };
+        }
+      }
+    }
 
     for (const disc of shutterDiscs) {
       const d = Math.hypot(player.x - disc.x, player.y - disc.y);
@@ -453,6 +479,53 @@
       }
     }
     return closest;
+  }
+
+  function attemptGearFreeze(gear, fromX, fromY) {
+    if (gear.freezeTimer > 0) {
+      gameState.interactHint = `${gear.label}: Already frozen`;
+      return;
+    }
+
+    gameState.strobeBeams.push({
+      fromX,
+      fromY,
+      toX: gear.x,
+      toY: gear.y,
+      life: 0.45,
+      maxLife: 0.45,
+    });
+
+    if (isGearGapOpen(gear)) {
+      gear.freezeTimer = gameState.level >= 2 ? 3.4 : 2.6;
+      gameState.levelGoal.gearFrozenOnce = true;
+      if (gameState.guide.step === 2) {
+        gameState.guide.step = 3;
+      }
+      gameState.combo += 1;
+      const points = 120 + gameState.combo * 15;
+      gameState.score += points;
+      gameState.bestScore = Math.max(gameState.bestScore, gameState.score);
+      gameState.interactHint = `${gear.label}: FROZEN! +${points}`;
+      gameState.gearStatus = "Frozen";
+      gameState.gearStateKey = "synced";
+      spawnRipple("#7cf2ff", 2.0);
+    } else {
+      gear.freezeTimer = 0;
+      gameState.combo = 0;
+      gameState.lives = Math.max(0, gameState.lives - 1);
+      gameState.interactHint = `${gear.label}: Wait for its marked gap`;
+      gameState.gearStatus = "Off-Beat";
+      gameState.gearStateKey = "miss";
+      spawnRipple("#f07167", 1.5);
+      if (gameState.lives <= 0) {
+        gameState.mode = "gameover";
+        gameState.gearStatus = "Stopped";
+        gameState.gearStateKey = "stopped";
+        syncOverlay();
+      }
+    }
+    gameState.interactHintTimer = 1.4;
   }
 
   function interactWithTarget(target) {
@@ -489,36 +562,7 @@
           life: 0.45,
           maxLife: 0.45,
         });
-        const aligned = isGearGapOpen(linkedGear);
-        if (aligned) {
-          linkedGear.freezeTimer = 2.6;
-          gameState.levelGoal.gearFrozenOnce = true;
-          if (gameState.guide.step === 2) {
-            gameState.guide.step = 3;
-          }
-          gameState.combo += 1;
-          const pts = 120 + gameState.combo * 15;
-          gameState.score += pts;
-          gameState.bestScore = Math.max(gameState.bestScore, gameState.score);
-          gameState.interactHint = `ALIGNED! +${pts}`;
-          gameState.gearStatus = "Frozen";
-          gameState.gearStateKey = "synced";
-          spawnRipple("#7cf2ff", 2.0);
-        } else {
-          linkedGear.freezeTimer = 0;
-          gameState.combo = 0;
-          gameState.lives = Math.max(0, gameState.lives - 1);
-          gameState.interactHint = "MISSED GAP! Try again";
-          gameState.gearStatus = "Off-Beat";
-          gameState.gearStateKey = "miss";
-          spawnRipple("#f07167", 1.5);
-          if (gameState.lives <= 0) {
-            gameState.mode = "gameover";
-            gameState.gearStatus = "Stopped";
-            gameState.gearStateKey = "stopped";
-            syncOverlay();
-          }
-        }
+        attemptGearFreeze(linkedGear, disc.x, disc.y);
       } else {
         gameState.score += 25;
         gameState.interactHint = `${disc.label}: ${labels[disc.speedLevel]}`;
@@ -527,6 +571,10 @@
       gameState.interactHintTimer = 1.4;
       gameState.level = 1 + Math.floor(gameState.score / 500);
       spawnRipple("#ffd166", 1.9);
+      syncHUD();
+    } else if (target.type === "gear") {
+      attemptGearFreeze(target.item, gameState.player.x, gameState.player.y);
+      gameState.level = 1 + Math.floor(gameState.score / 500);
       syncHUD();
     } else if (target.type === "switch") {
       const sw = target.item;
@@ -719,11 +767,16 @@
       player.x = nextX;
     } else {
       const hitKnot = findBlockingKnot(nextX, player.y);
+      const hitGear = findBlockingGear(nextX, player.y);
       if (hitKnot && gameState.knotBumpCooldown <= 0 && Math.abs(player.vx) > 20) {
         hitKnot.bumpTimer = 0.45;
         gameState.knotBumpCooldown = 0.55;
         gameState.interactHint = "Blocked by Branch Knot";
         gameState.interactHintTimer = 0.8;
+      } else if (hitGear && gameState.knotBumpCooldown <= 0 && Math.abs(player.vx) > 20) {
+        gameState.knotBumpCooldown = 0.65;
+        gameState.interactHint = `${hitGear.label}: Wait for the marked gap, then press E`;
+        gameState.interactHintTimer = 1.1;
       }
       player.vx = 0;
     }
@@ -732,11 +785,16 @@
       player.y = nextY;
     } else {
       const hitKnot = findBlockingKnot(player.x, nextY);
+      const hitGear = findBlockingGear(player.x, nextY);
       if (hitKnot && gameState.knotBumpCooldown <= 0 && Math.abs(player.vy) > 20) {
         hitKnot.bumpTimer = 0.45;
         gameState.knotBumpCooldown = 0.55;
         gameState.interactHint = "Blocked by Branch Knot";
         gameState.interactHintTimer = 0.8;
+      } else if (hitGear && gameState.knotBumpCooldown <= 0 && Math.abs(player.vy) > 20) {
+        gameState.knotBumpCooldown = 0.65;
+        gameState.interactHint = `${hitGear.label}: Wait for the marked gap, then press E`;
+        gameState.interactHintTimer = 1.1;
       }
       player.vy = 0;
     }
@@ -1933,12 +1991,36 @@
   }
 
   function isGearGapOpen(gear) {
-    // Check if the crossing corridor (bottom/vertical angle PI/2) is aligned with a safe gap
     const sector = (Math.PI * 2) / gear.teeth;
-    const local = (((Math.PI / 2 - gear.angle) % sector) + sector) % sector;
-    // Teeth occupy the center of each sector; gaps are between them
+    const safeAngle = gear.safeAngle === undefined ? Math.PI / 2 : gear.safeAngle;
+    const local = (((safeAngle - gear.angle) % sector) + sector) % sector;
     const distFromCenter = Math.abs(local - sector / 2);
     return distFromCenter < sector * 0.34;
+  }
+
+  function drawForestGearLinks() {
+    const activeGears = gameState.gears
+      .filter((gear) => !gear.minLevel || gameState.level >= gear.minLevel)
+      .sort((a, b) => a.x - b.x);
+    if (activeGears.length < 2) return;
+
+    ctx.save();
+    ctx.strokeStyle = "rgba(102, 240, 218, 0.48)";
+    ctx.lineWidth = 3;
+    ctx.setLineDash([8, 8]);
+    ctx.shadowColor = "#55e9dd";
+    ctx.shadowBlur = 12;
+    ctx.beginPath();
+    ctx.moveTo(activeGears[0].x, activeGears[0].y);
+    for (let i = 1; i < activeGears.length; i += 1) {
+      const previous = activeGears[i - 1];
+      const gear = activeGears[i];
+      const midX = (previous.x + gear.x) / 2;
+      const midY = (previous.y + gear.y) / 2 - 20;
+      ctx.quadraticCurveTo(midX, midY, gear.x, gear.y);
+    }
+    ctx.stroke();
+    ctx.restore();
   }
 
   function drawTerraceGears() {
@@ -1960,7 +2042,7 @@
 
       // Clear frozen stroboscope halo & remaining-freeze timer ring
       if (isFrozen) {
-        const ratio = Math.min(1, gear.freezeTimer / 2.1);
+        const ratio = Math.min(1, gear.freezeTimer / (gameState.level >= 2 ? 3.4 : 2.6));
         const pulse = 0.75 + Math.sin(gameState.time * 12) * 0.2;
         ctx.strokeStyle = `rgba(145, 240, 255, ${0.55 * pulse})`;
         ctx.lineWidth = 8;
@@ -1997,8 +2079,8 @@
       // Solid fast-spinning metallic gear teeth (tinted icy-slate when frozen)
       for (let i = 0; i < gear.teeth; i += 1) {
         const mid = i * sector;
-        ctx.fillStyle = isFrozen ? "#4b6b78" : "#5c4a3c";
-        ctx.strokeStyle = isFrozen ? "#b8f2ff" : "#d9a959";
+        ctx.fillStyle = isFrozen ? "#4b6b78" : gameState.level >= 2 ? "#294754" : "#5c4a3c";
+        ctx.strokeStyle = isFrozen ? "#b8f2ff" : gameState.level >= 2 ? "#72d7d0" : "#d9a959";
         ctx.lineWidth = 2;
         ctx.beginPath();
         ctx.arc(0, 0, gear.outerR, mid - toothArc * 0.5, mid + toothArc * 0.5);
@@ -2024,15 +2106,18 @@
 
       ctx.restore();
 
-      // Golden crossing position marker at bottom of gear (target alignment point)
+      const safeAngle = gear.safeAngle === undefined ? Math.PI / 2 : gear.safeAngle;
+      const markerRadius = gear.outerR + 6;
       ctx.save();
+      ctx.translate(Math.cos(safeAngle) * markerRadius, Math.sin(safeAngle) * markerRadius);
+      ctx.rotate(safeAngle + Math.PI / 2);
       ctx.fillStyle = gapOpen ? "#74e886" : "#ffd166";
-      ctx.strokeStyle = "#2b2924";
+      ctx.strokeStyle = gameState.level >= 2 ? "#10232f" : "#2b2924";
       ctx.lineWidth = 1.5;
       ctx.beginPath();
-      ctx.moveTo(0, gear.outerR - 2);
-      ctx.lineTo(-7, gear.outerR + 10);
-      ctx.lineTo(7, gear.outerR + 10);
+      ctx.moveTo(0, -8);
+      ctx.lineTo(-7, 5);
+      ctx.lineTo(7, 5);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
@@ -2051,6 +2136,11 @@
       ctx.fillText(badgeText, 0, -gear.outerR - 10);
 
       ctx.restore();
+
+      const nearby = getNearbyInteractable();
+      if (nearby && nearby.type === "gear" && nearby.item.id === gear.id && !isFrozen) {
+        drawPromptBadge(gear.x, gear.y + gear.outerR + 27, gapOpen ? "[E] Freeze" : "Wait for gap");
+      }
     }
   }
 
@@ -2231,6 +2321,7 @@
     if (gameState.level >= 2) {
       drawForestSky(width, height);
       drawForestPlatforms(width, height);
+      drawForestGearLinks();
     } else {
       drawSkyAndHills(width, height);
       drawTerrace(width, height);
@@ -2302,6 +2393,30 @@
           } else {
             gameState.player.targetX = sw.x;
             gameState.player.targetY = Math.min(gameState.player.bounds.maxY, sw.y + 20);
+          }
+          return;
+        }
+      }
+
+      if (gameState.level >= 2) {
+        for (const gear of gameState.gears) {
+          if (gear.minLevel && gameState.level < gear.minLevel) continue;
+          if (Math.hypot(pt.x - gear.x, pt.y - gear.y) > gear.outerR + 10) continue;
+          if (Math.hypot(gameState.player.x - gear.x, gameState.player.y - gear.y) < 82) {
+            interactWithTarget({ type: "gear", item: gear });
+          } else {
+            const approachOffset = gear.outerR + 22;
+            gameState.player.targetX = Math.max(
+              gameState.player.bounds.minX,
+              Math.min(
+                gameState.player.bounds.maxX,
+                gear.x + (gameState.player.x < gear.x ? -approachOffset : approachOffset)
+              )
+            );
+            gameState.player.targetY = Math.max(
+              gameState.player.bounds.minY,
+              Math.min(gameState.player.bounds.maxY, gear.y)
+            );
           }
           return;
         }
