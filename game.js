@@ -89,8 +89,9 @@
     ],
 
     shutterDiscs: [
-      { id: "d1", label: "West Shutter", x: 205, y: 356, radius: 24, angle: 0, speedLevel: 1, speeds: [0.8, 1.8, 3.0] },
-      { id: "d2", label: "East Shutter", x: 755, y: 358, radius: 24, angle: 0.9, speedLevel: 0, speeds: [0.8, 1.8, 3.0] },
+      { id: "d1", label: "West Shutter", x: 205, y: 356, radius: 24, angle: 0, speedLevel: 1, speeds: [0.8, 1.8, 3.0], cooldown: 0, cooldownMax: 1.6, flashAnim: 0 },
+      { id: "d2", label: "East Shutter", x: 755, y: 358, radius: 24, angle: 0.9, speedLevel: 0, speeds: [0.8, 1.8, 3.0], cooldown: 0, cooldownMax: 1.6, flashAnim: 0 },
+      { id: "d3", label: "Center Shutter", x: 480, y: 416, radius: 22, angle: 0.4, speedLevel: 1, speeds: [0.9, 1.9, 3.0], cooldown: 0, cooldownMax: 2.0, flashAnim: 0 },
     ],
 
     // Fast-spinning gears placed across the narrow bridge paths with clear safe gaps
@@ -185,8 +186,13 @@
     gameState.player.isMoving = false;
     gameState.player.targetX = null;
     gameState.player.targetY = null;
+    for (const disc of gameState.shutterDiscs) {
+      disc.cooldown = 0;
+      disc.flashAnim = 0;
+    }
     gameState.shutterDiscs[0].speedLevel = 1;
     gameState.shutterDiscs[1].speedLevel = 0;
+    gameState.shutterDiscs[2].speedLevel = 1;
     gameState.switches[0].on = false;
     gameState.switches[1].on = true;
     gameState.interactHint = "";
@@ -368,11 +374,23 @@
     if (!target || gameState.mode !== "playing") return;
     if (target.type === "disc") {
       const disc = target.item;
+      if (disc.cooldown > 0) {
+        gameState.interactHint = `${disc.label}: Recharging (${disc.cooldown.toFixed(1)}s)`;
+        gameState.interactHintTimer = 0.85;
+        return;
+      }
+
+      disc.cooldown = disc.cooldownMax;
+      disc.flashAnim = 1;
       disc.speedLevel = (disc.speedLevel + 1) % disc.speeds.length;
       const labels = ["Slow", "Medium", "Sync"];
 
-      // Canopy-pruning stroboscope mechanic: fire a flash beam toward the linked gear
-      const linkedGear = gameState.gears.find((g) => g.linkedDiscId === disc.id);
+      // Canopy-pruning stroboscope mechanic: fire a flash beam toward the linked gear (or nearest gear)
+      const linkedGear =
+        gameState.gears.find((g) => g.linkedDiscId === disc.id) ||
+        gameState.gears.reduce((best, g) =>
+          Math.hypot(g.x - disc.x, g.y - disc.y) < Math.hypot(best.x - disc.x, best.y - disc.y) ? g : best
+        );
       if (linkedGear) {
         gameState.strobeBeams.push({
           fromX: disc.x,
@@ -462,9 +480,15 @@
     strobe.flashAlpha = Math.max(0, strobe.flashAlpha - dt * 1.8);
     strobe.judgmentTimer = Math.max(0, strobe.judgmentTimer - dt);
 
-    // Spin shutter discs & fast-spinning terrace gears continuously
+    // Spin shutter discs & update cooldown / flash animations
     for (const disc of gameState.shutterDiscs) {
       disc.angle += disc.speeds[disc.speedLevel] * dt;
+      if (disc.cooldown > 0) {
+        disc.cooldown = Math.max(0, disc.cooldown - dt);
+      }
+      if (disc.flashAnim > 0) {
+        disc.flashAnim = Math.max(0, disc.flashAnim - dt * 2.6);
+      }
     }
     for (const gear of gameState.gears) {
       if (gear.freezeTimer > 0) {
@@ -1193,6 +1217,7 @@
     for (const disc of shutterDiscs) {
       const isNear = nearby && nearby.type === "disc" && nearby.item.id === disc.id;
       const isHover = Math.hypot(hoverPos.x - disc.x, hoverPos.y - disc.y) < disc.radius + 10;
+      const onCooldown = disc.cooldown > 0;
 
       ctx.save();
       ctx.translate(disc.x, disc.y);
@@ -1205,28 +1230,53 @@
       ctx.lineTo(0, 32);
       ctx.stroke();
 
+      // Flash burst animation when activated
+      if (disc.flashAnim > 0) {
+        const expand = 1 + (1 - disc.flashAnim) * 0.9;
+        ctx.fillStyle = `rgba(255, 245, 190, ${disc.flashAnim * 0.55})`;
+        ctx.beginPath();
+        ctx.arc(0, 0, disc.radius * expand, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = `rgba(255, 232, 130, ${disc.flashAnim * 0.9})`;
+        ctx.lineWidth = 4 * disc.flashAnim;
+        ctx.beginPath();
+        ctx.arc(0, 0, disc.radius * (expand + 0.18), 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
       // Highlight halo when near or hovered
       if (isNear || isHover) {
-        ctx.strokeStyle = "rgba(255, 224, 112, 0.9)";
+        ctx.strokeStyle = onCooldown ? "rgba(180, 185, 188, 0.7)" : "rgba(255, 224, 112, 0.9)";
         ctx.lineWidth = 3;
         ctx.beginPath();
         ctx.arc(0, 0, disc.radius + 6, 0, Math.PI * 2);
         ctx.stroke();
       }
 
+      // Cooldown countdown progress arc around the disc rim
+      if (onCooldown) {
+        const ratio = disc.cooldown / disc.cooldownMax;
+        ctx.strokeStyle = "rgba(124, 242, 255, 0.85)";
+        ctx.lineWidth = 3.5;
+        ctx.beginPath();
+        ctx.arc(0, 0, disc.radius + 3, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ratio);
+        ctx.stroke();
+      }
+
       // Rotating slotted shutter disc
       ctx.rotate(disc.angle);
-      ctx.fillStyle = "#5b4838";
+      ctx.fillStyle = onCooldown ? "#4f4a45" : "#5b4838";
       ctx.beginPath();
       ctx.arc(0, 0, disc.radius, 0, Math.PI * 2);
       ctx.fill();
 
-      ctx.strokeStyle = disc.speedLevel === 2 ? "#ffd166" : "#d9b98c";
+      ctx.strokeStyle = onCooldown ? "#9aa0a6" : disc.speedLevel === 2 ? "#ffd166" : "#d9b98c";
       ctx.lineWidth = 2.5;
       ctx.stroke();
 
       // Slotted openings
-      ctx.fillStyle = "#f8ecc2";
+      ctx.fillStyle = onCooldown ? "#b8bec2" : "#f8ecc2";
       for (let i = 0; i < 4; i += 1) {
         ctx.save();
         ctx.rotate((i * Math.PI) / 2);
@@ -1236,16 +1286,18 @@
         ctx.restore();
       }
 
-      // Center brass hub
-      ctx.fillStyle = disc.speedLevel === 2 ? "#ffd166" : "#c99a3e";
+      // Center activation indicator hub
+      ctx.fillStyle = onCooldown ? "#8d99ae" : "#74e886";
       ctx.beginPath();
-      ctx.arc(0, 0, 6, 0, Math.PI * 2);
+      ctx.arc(0, 0, 6.5, 0, Math.PI * 2);
       ctx.fill();
 
       ctx.restore();
 
-      if (isNear) {
-        drawPromptBadge(disc.x, disc.y - disc.radius - 16, "[E] Disc");
+      if (onCooldown) {
+        drawPromptBadge(disc.x, disc.y - disc.radius - 16, `${disc.cooldown.toFixed(1)}s`);
+      } else if (isNear) {
+        drawPromptBadge(disc.x, disc.y - disc.radius - 16, "[E] Flash");
       }
     }
 
