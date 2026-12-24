@@ -35,6 +35,7 @@
     rafId: null,
 
     level: 1,
+    unlockedLevel: 1,
     score: 0,
     bestScore: 0,
     combo: 0,
@@ -70,6 +71,7 @@
       isMoving: false,
       targetX: null,
       targetY: null,
+      ridingPlatformId: null,
       bounds: { minX: 168, maxX: 792, minY: 368, maxY: 458 },
     },
 
@@ -98,8 +100,35 @@
       // Level 2+ split-lane branch knot obstacles
       { id: "k4", x: 480, y: 420, r: 16, bumpTimer: 0, minLevel: 2 },
       { id: "k5", x: 650, y: 438, r: 17, bumpTimer: 0, minLevel: 2 },
+      { id: "k6", x: 330, y: 440, r: 13, bumpTimer: 0, minLevel: 2 },
+      { id: "k7", x: 635, y: 440, r: 13, bumpTimer: 0, minLevel: 2 },
     ],
     knotBumpCooldown: 0,
+
+    movingPlatforms: [
+      { id: "moonstep", label: "Moonstep", x: 408, previousX: 408, y: 378, w: 44, h: 72, minX: 408, maxX: 438, crossingExitX: 450, speed: 38, direction: 1, dwellTimer: 1, dockDuration: 1 },
+      { id: "stardrift", label: "Stardrift", x: 498, previousX: 498, y: 378, w: 44, h: 72, minX: 498, maxX: 528, crossingExitX: 540, speed: 31, direction: 1, dwellTimer: 0.6, dockDuration: 0.8 },
+    ],
+    movingGaps: [
+      { minX: 420, maxX: 450, minY: 378, maxY: 450 },
+      { minX: 510, maxX: 540, minY: 378, maxY: 450 },
+    ],
+    swingingVines: [
+      { id: "vine1", x: 340, y: 292, length: 108, amplitude: 0.48, speed: 1.05, phase: 0, radius: 8, minLevel: 2 },
+      { id: "vine2", x: 640, y: 290, length: 102, amplitude: 0.52, speed: 0.82, phase: 2.2, radius: 8, minLevel: 2 },
+    ],
+    level2Mission: {
+      started: false,
+      completed: false,
+      requiredGearIds: ["g1", "g2", "g3"],
+      frozenGearIds: [],
+      requiredSwitchIds: ["s1", "s3"],
+      activatedSwitchIds: [],
+      crossedPlatformIds: [],
+      avoidedVineIds: [],
+      exit: { x: 775, y: 342, radius: 28 },
+      exitHintCooldown: 0,
+    },
 
     shutterDiscs: [
       { id: "d1", label: "West Shutter", x: 205, y: 356, radius: 24, angle: 0, speedLevel: 1, speeds: [0.8, 1.8, 3.0], cooldown: 0, cooldownMax: 1.6, flashAnim: 0 },
@@ -107,12 +136,13 @@
       { id: "d3", label: "Center Shutter", x: 480, y: 416, radius: 22, angle: 0.4, speedLevel: 1, speeds: [0.9, 1.9, 3.0], cooldown: 0, cooldownMax: 2.0, flashAnim: 0 },
     ],
 
-    // Fast-spinning gears placed across the narrow bridge paths with clear safe gaps
-    // Level 1 uses only the calm single main gear (g1); g2 & g3 activate at Level 2+
+    // Independent gear speeds and boarding angles form a route-wide Level 2 gear network.
     gears: [
-      { id: "g1", label: "West Gear", x: 271, y: 382, outerR: 38, innerR: 22, teeth: 4, angle: 0, safeAngle: Math.PI / 2, baseSpeed: 1.55, linkedDiscId: "d1", freezeTimer: 0, minLevel: 1 },
-      { id: "g2", label: "East Gear", x: 689, y: 382, outerR: 38, innerR: 22, teeth: 4, angle: 0.78, safeAngle: -Math.PI / 2, baseSpeed: -2.4, linkedDiscId: "d2", freezeTimer: 0, minLevel: 2 },
-      { id: "g3", label: "Heartwood Gear", x: 480, y: 414, outerR: 30, innerR: 17, teeth: 5, angle: 0.35, safeAngle: 0, baseSpeed: 2.9, linkedDiscId: "d3", freezeTimer: 0, minLevel: 2 },
+      { id: "g1", label: "West Gear", x: 271, y: 382, outerR: 38, innerR: 22, teeth: 4, angle: 0, safeAngle: Math.PI / 2, baseSpeed: 1.55, linkedDiscId: "d1", freezeTimer: 0, interactCooldown: 0, minLevel: 1 },
+      { id: "g2", label: "East Gear", x: 689, y: 382, outerR: 38, innerR: 22, teeth: 4, angle: 0.78, safeAngle: -Math.PI / 2, baseSpeed: -2.4, linkedDiscId: "d2", freezeTimer: 0, interactCooldown: 0, minLevel: 2 },
+      { id: "g3", label: "Heartwood Gear", x: 480, y: 414, outerR: 30, innerR: 17, teeth: 5, angle: 0.35, safeAngle: 0, baseSpeed: 2.9, linkedDiscId: "d3", freezeTimer: 0, interactCooldown: 0, minLevel: 2 },
+      { id: "g4", label: "Moss Gear", x: 360, y: 442, outerR: 21, innerR: 12, teeth: 3, angle: 1.2, safeAngle: Math.PI, baseSpeed: -1.35, freezeTimer: 0, interactCooldown: 0, minLevel: 2 },
+      { id: "g5", label: "Moon Gear", x: 600, y: 442, outerR: 24, innerR: 14, teeth: 6, angle: 2.1, safeAngle: Math.PI / 3, baseSpeed: 2.15, freezeTimer: 0, interactCooldown: 0, minLevel: 2 },
     ],
 
     strobeBeams: [],
@@ -226,12 +256,20 @@
     gameState.player.isMoving = false;
     gameState.player.targetX = null;
     gameState.player.targetY = null;
+    gameState.player.ridingPlatformId = null;
     for (const disc of gameState.shutterDiscs) {
       disc.cooldown = 0;
       disc.flashAnim = 0;
     }
     for (const gear of gameState.gears) {
       gear.freezeTimer = 0;
+      gear.interactCooldown = 0;
+    }
+    for (const platform of gameState.movingPlatforms) {
+      platform.x = platform.minX;
+      platform.previousX = platform.minX;
+      platform.direction = 1;
+      platform.dwellTimer = platform.dockDuration;
     }
     gameState.shutterDiscs[0].speedLevel = 1;
     gameState.shutterDiscs[1].speedLevel = 0;
@@ -252,6 +290,13 @@
     gameState.guide.movedDist = 0;
     gameState.levelGoal.gearFrozenOnce = false;
     gameState.levelGoal.completed = false;
+    gameState.level2Mission.started = false;
+    gameState.level2Mission.completed = false;
+    gameState.level2Mission.frozenGearIds = [];
+    gameState.level2Mission.activatedSwitchIds = [];
+    gameState.level2Mission.crossedPlatformIds = [];
+    gameState.level2Mission.avoidedVineIds = [];
+    gameState.level2Mission.exitHintCooldown = 0;
     gameState.ripples = [];
     gameState.petals = createPetals(18);
 
@@ -259,7 +304,46 @@
     syncOverlay();
   }
 
+  function initializeLevel2Mission() {
+    const mission = gameState.level2Mission;
+    mission.started = true;
+    mission.completed = false;
+    mission.frozenGearIds = [];
+    mission.activatedSwitchIds = [];
+    mission.crossedPlatformIds = [];
+    mission.avoidedVineIds = [];
+    mission.exitHintCooldown = 0;
+
+    for (const sw of gameState.switches) {
+      sw.on = false;
+      sw.lockTimer = 0;
+    }
+    for (const disc of gameState.shutterDiscs) {
+      disc.cooldown = 0;
+      disc.flashAnim = 0;
+    }
+    for (const gear of gameState.gears) {
+      gear.freezeTimer = 0;
+      gear.interactCooldown = 0;
+    }
+    for (const platform of gameState.movingPlatforms) {
+      platform.x = platform.minX;
+      platform.previousX = platform.minX;
+      platform.direction = 1;
+      platform.dwellTimer = platform.dockDuration;
+    }
+    gameState.emp.timer = 7.5;
+    gameState.emp.lastUsedSwitchId = null;
+    gameState.emp.wave = null;
+    gameState.player.ridingPlatformId = null;
+    gameState.interactHint = "Forest seal: freeze three gears, activate West and East, then reach the exit";
+    gameState.interactHintTimer = 3.2;
+  }
+
   function syncHUD() {
+    if (gameState.level >= 2 && !gameState.level2Mission.started) {
+      initializeLevel2Mission();
+    }
     hud.level.textContent = String(gameState.level);
     document.body.classList.toggle("forest-level", gameState.level >= 2);
     hud.score.textContent = String(gameState.score);
@@ -304,10 +388,18 @@
       overlay.btnStart.textContent = "Resume";
       overlay.btnReset.hidden = false;
     } else if (gameState.mode === "levelclear") {
-      overlay.kicker.textContent = "Objective Complete";
-      overlay.title.textContent = `Level ${gameState.level} Cleared!`;
-      overlay.text.textContent = `You froze the gear at the safe boarding gap and reached the terrace exit. Score: ${gameState.score}`;
-      overlay.btnStart.textContent = `Continue to Level ${gameState.level + 1}`;
+      if (gameState.level === 2) {
+        overlay.kicker.textContent = "Forest Seal Restored";
+        overlay.title.textContent = "Level 2 Cleared!";
+        overlay.text.textContent =
+          `You froze the forest gears, activated the West and East switches, and crossed safely to the exit. Level 3 is unlocked! Score: ${gameState.score}`;
+        overlay.btnStart.textContent = "Enter Level 3";
+      } else {
+        overlay.kicker.textContent = "Objective Complete";
+        overlay.title.textContent = `Level ${gameState.level} Cleared!`;
+        overlay.text.textContent = `You froze the gear at the safe boarding gap and reached the terrace exit. Score: ${gameState.score}`;
+        overlay.btnStart.textContent = `Continue to Level ${gameState.level + 1}`;
+      }
       overlay.btnReset.hidden = false;
     } else if (gameState.mode === "gameover") {
       overlay.kicker.textContent = "Session Complete";
@@ -329,7 +421,6 @@
       gameState.combo += 1;
       const points = 120 + gameState.combo * 20;
       gameState.score += points;
-      gameState.level = 1 + Math.floor(gameState.score / 500);
       gameState.bestScore = Math.max(gameState.bestScore, gameState.score);
       gameState.gearStatus = "Synced";
       gameState.gearStateKey = "synced";
@@ -344,7 +435,6 @@
       gameState.combo += 1;
       const points = 60 + gameState.combo * 10;
       gameState.score += points;
-      gameState.level = 1 + Math.floor(gameState.score / 500);
       gameState.bestScore = Math.max(gameState.bestScore, gameState.score);
       gameState.gearStatus = "Synced";
       gameState.gearStateKey = "synced";
@@ -425,6 +515,110 @@
     return null;
   }
 
+  function getVinePose(vine) {
+    const angle = Math.sin(gameState.time * vine.speed + vine.phase) * vine.amplitude;
+    return {
+      tipX: vine.x + Math.sin(angle) * vine.length,
+      tipY: vine.y + Math.cos(angle) * vine.length,
+    };
+  }
+
+  function findBlockingVine(x, y) {
+    if (gameState.level < 2) return null;
+    for (const vine of gameState.swingingVines) {
+      if (vine.minLevel && gameState.level < vine.minLevel) continue;
+      const tip = getVinePose(vine);
+      const dx = tip.tipX - vine.x;
+      const dy = tip.tipY - vine.y;
+      const lengthSquared = dx * dx + dy * dy;
+      const projection = lengthSquared
+        ? Math.max(0, Math.min(1, ((x - vine.x) * dx + (y - vine.y) * dy) / lengthSquared))
+        : 0;
+      const nearestX = vine.x + projection * dx;
+      const nearestY = vine.y + projection * dy;
+      if (Math.hypot(x - nearestX, y - nearestY) < vine.radius + 10) {
+        return vine;
+      }
+    }
+    return null;
+  }
+
+  function getMovingPlatformAt(x, y) {
+    if (gameState.level < 2) return null;
+    return gameState.movingPlatforms.find((platform) =>
+      x >= platform.x &&
+      x <= platform.x + platform.w &&
+      y >= platform.y &&
+      y <= platform.y + platform.h
+    ) || null;
+  }
+
+  function isMovingGap(x, y) {
+    return gameState.level >= 2 && gameState.movingGaps.some((gap) =>
+      x >= gap.minX && x <= gap.maxX && y >= gap.minY && y <= gap.maxY
+    );
+  }
+
+  function isForestMissionReady() {
+    const mission = gameState.level2Mission;
+    return mission.started &&
+      mission.requiredGearIds.every((id) => mission.frozenGearIds.includes(id)) &&
+      mission.requiredSwitchIds.every((id) => mission.activatedSwitchIds.includes(id)) &&
+      gameState.movingPlatforms.every((platform) => mission.crossedPlatformIds.includes(platform.id)) &&
+      gameState.swingingVines.every((vine) => mission.avoidedVineIds.includes(vine.id));
+  }
+
+  function recordForestTraversal(previousX, platformIdBeforeMovement) {
+    if (gameState.level !== 2 || !gameState.level2Mission.started) return;
+    const mission = gameState.level2Mission;
+    const player = gameState.player;
+
+    for (const vine of gameState.swingingVines) {
+      const crossed =
+        (previousX < vine.x && player.x >= vine.x) ||
+        (previousX > vine.x && player.x <= vine.x);
+      if (crossed && !findBlockingVine(player.x, player.y) && !mission.avoidedVineIds.includes(vine.id)) {
+        mission.avoidedVineIds.push(vine.id);
+      }
+    }
+
+    if (platformIdBeforeMovement && !player.ridingPlatformId) {
+      const platform = gameState.movingPlatforms.find((item) => item.id === platformIdBeforeMovement);
+      if (
+        platform &&
+        player.x > platform.crossingExitX &&
+        !mission.crossedPlatformIds.includes(platform.id)
+      ) {
+        mission.crossedPlatformIds.push(platform.id);
+      }
+    }
+  }
+
+  function updateMovingPlatforms(dt) {
+    if (gameState.level < 2) return;
+    for (const platform of gameState.movingPlatforms) {
+      platform.previousX = platform.x;
+      if (platform.dwellTimer > 0) {
+        platform.dwellTimer = Math.max(0, platform.dwellTimer - dt);
+      } else {
+        platform.x += platform.direction * platform.speed * dt;
+        if (platform.x <= platform.minX) {
+          platform.x = platform.minX;
+          platform.direction = 1;
+          platform.dwellTimer = platform.dockDuration;
+        } else if (platform.x >= platform.maxX) {
+          platform.x = platform.maxX;
+          platform.direction = -1;
+          platform.dwellTimer = platform.dockDuration;
+        }
+      }
+
+      if (gameState.player.ridingPlatformId === platform.id) {
+        gameState.player.x += platform.x - platform.previousX;
+      }
+    }
+  }
+
   function isPointWalkable(x, y) {
     const pad = 10;
     let inZone = false;
@@ -434,10 +628,10 @@
         break;
       }
     }
-    if (!inZone) return false;
+    if (!inZone || (isMovingGap(x, y) && !getMovingPlatformAt(x, y))) return false;
 
     // Block movement through overgrowing branch knot obstacles
-    return !findBlockingKnot(x, y) && !findBlockingGear(x, y);
+    return !findBlockingKnot(x, y) && !findBlockingGear(x, y) && !findBlockingVine(x, y);
   }
 
   function getCanvasPoint(event) {
@@ -456,6 +650,7 @@
     if (gameState.level >= 2) {
       for (const gear of gears) {
         if (gear.minLevel && gameState.level < gear.minLevel) continue;
+        if (gear.freezeTimer > 0) continue;
         const d = Math.hypot(player.x - gear.x, player.y - gear.y);
         if (d <= gear.outerR + 18 && d < bestDist) {
           bestDist = d;
@@ -482,11 +677,6 @@
   }
 
   function attemptGearFreeze(gear, fromX, fromY) {
-    if (gear.freezeTimer > 0) {
-      gameState.interactHint = `${gear.label}: Already frozen`;
-      return;
-    }
-
     gameState.strobeBeams.push({
       fromX,
       fromY,
@@ -498,6 +688,14 @@
 
     if (isGearGapOpen(gear)) {
       gear.freezeTimer = gameState.level >= 2 ? 3.4 : 2.6;
+      if (
+        gameState.level === 2 &&
+        gameState.level2Mission.started &&
+        gameState.level2Mission.requiredGearIds.includes(gear.id) &&
+        !gameState.level2Mission.frozenGearIds.includes(gear.id)
+      ) {
+        gameState.level2Mission.frozenGearIds.push(gear.id);
+      }
       gameState.levelGoal.gearFrozenOnce = true;
       if (gameState.guide.step === 2) {
         gameState.guide.step = 3;
@@ -506,7 +704,9 @@
       const points = 120 + gameState.combo * 15;
       gameState.score += points;
       gameState.bestScore = Math.max(gameState.bestScore, gameState.score);
-      gameState.interactHint = `${gear.label}: FROZEN! +${points}`;
+      gameState.interactHint = gameState.level >= 2
+        ? `${gear.label}: FROZEN! +${points}`
+        : `ALIGNED! +${points}`;
       gameState.gearStatus = "Frozen";
       gameState.gearStateKey = "synced";
       spawnRipple("#7cf2ff", 2.0);
@@ -514,7 +714,9 @@
       gear.freezeTimer = 0;
       gameState.combo = 0;
       gameState.lives = Math.max(0, gameState.lives - 1);
-      gameState.interactHint = `${gear.label}: Wait for its marked gap`;
+      gameState.interactHint = gameState.level >= 2
+        ? `${gear.label}: Wait for its marked gap`
+        : "MISSED GAP! Try again";
       gameState.gearStatus = "Off-Beat";
       gameState.gearStateKey = "miss";
       spawnRipple("#f07167", 1.5);
@@ -554,14 +756,6 @@
           Math.hypot(g.x - disc.x, g.y - disc.y) < Math.hypot(best.x - disc.x, best.y - disc.y) ? g : best
         );
       if (linkedGear) {
-        gameState.strobeBeams.push({
-          fromX: disc.x,
-          fromY: disc.y,
-          toX: linkedGear.x,
-          toY: linkedGear.y,
-          life: 0.45,
-          maxLife: 0.45,
-        });
         attemptGearFreeze(linkedGear, disc.x, disc.y);
       } else {
         gameState.score += 25;
@@ -569,12 +763,19 @@
       }
 
       gameState.interactHintTimer = 1.4;
-      gameState.level = 1 + Math.floor(gameState.score / 500);
       spawnRipple("#ffd166", 1.9);
       syncHUD();
     } else if (target.type === "gear") {
-      attemptGearFreeze(target.item, gameState.player.x, gameState.player.y);
-      gameState.level = 1 + Math.floor(gameState.score / 500);
+      if (target.item.freezeTimer > 0) {
+        gameState.interactHint = `${target.item.label}: Already frozen`;
+        gameState.interactHintTimer = 1.1;
+      } else if (target.item.interactCooldown > 0) {
+        gameState.interactHint = `${target.item.label}: Wait for the marked gap`;
+        gameState.interactHintTimer = 0.7;
+      } else {
+        target.item.interactCooldown = 0.75;
+        attemptGearFreeze(target.item, gameState.player.x, gameState.player.y);
+      }
       syncHUD();
     } else if (target.type === "switch") {
       const sw = target.item;
@@ -587,6 +788,18 @@
 
       gameState.emp.lastUsedSwitchId = sw.id;
       sw.on = !sw.on;
+      const mission = gameState.level2Mission;
+      const isRequiredForestSwitch =
+        gameState.level === 2 &&
+        mission.started &&
+        mission.requiredSwitchIds.includes(sw.id);
+      const newlyActivatedForestSwitch =
+        isRequiredForestSwitch &&
+        sw.on &&
+        !mission.activatedSwitchIds.includes(sw.id);
+      if (newlyActivatedForestSwitch) {
+        mission.activatedSwitchIds.push(sw.id);
+      }
       let firedCount = 0;
 
       // Trigger the linked shutter disc stroboscope array
@@ -605,9 +818,13 @@
       } else {
         gameState.interactHint = `${sw.label}: ${sw.on ? "ON" : "OFF"}`;
       }
+      if (newlyActivatedForestSwitch) {
+        gameState.interactHint = `${sw.label} aligned (${mission.activatedSwitchIds.length}/${mission.requiredSwitchIds.length})`;
+      } else if (gameState.level === 2 && sw.on && !isRequiredForestSwitch) {
+        gameState.interactHint = "That switch is not keyed to the forest seal";
+      }
       gameState.interactHintTimer = 1.3;
       gameState.score += 15;
-      gameState.level = 1 + Math.floor(gameState.score / 500);
       gameState.gearStatus = firedCount > 0 ? "Array Fired" : sw.on ? "Active" : "Sweeping";
       gameState.gearStateKey = sw.on ? "synced" : "sweeping";
       spawnRipple(sw.on ? "#5c9e52" : "#8f8d84", 1.5);
@@ -617,6 +834,8 @@
 
   function update(dt) {
     gameState.time += dt;
+    updateMovingPlatforms(dt);
+    gameState.level2Mission.exitHintCooldown = Math.max(0, gameState.level2Mission.exitHintCooldown - dt);
     gameState.bonsai.swayAngle = Math.sin(gameState.time * 0.9) * 0.03;
     gameState.bonsai.potGlow = Math.max(0, gameState.bonsai.potGlow - dt * 1.6);
 
@@ -658,6 +877,7 @@
     }
     for (const gear of gameState.gears) {
       if (gear.minLevel && gameState.level < gear.minLevel) continue;
+      gear.interactCooldown = Math.max(0, gear.interactCooldown - dt);
       if (gear.freezeTimer > 0) {
         gear.freezeTimer = Math.max(0, gear.freezeTimer - dt);
         // Fully frozen in stroboscope light
@@ -744,6 +964,8 @@
       }
     }
 
+    const xBeforeMovement = player.x;
+    const platformIdBeforeMovement = player.ridingPlatformId;
     const targetVx = inputX * player.speed;
     const targetVy = inputY * player.speed * 0.78;
     const smoothing = 1 - Math.exp(-12 * dt);
@@ -768,6 +990,7 @@
     } else {
       const hitKnot = findBlockingKnot(nextX, player.y);
       const hitGear = findBlockingGear(nextX, player.y);
+      const hitVine = findBlockingVine(nextX, player.y);
       if (hitKnot && gameState.knotBumpCooldown <= 0 && Math.abs(player.vx) > 20) {
         hitKnot.bumpTimer = 0.45;
         gameState.knotBumpCooldown = 0.55;
@@ -776,6 +999,13 @@
       } else if (hitGear && gameState.knotBumpCooldown <= 0 && Math.abs(player.vx) > 20) {
         gameState.knotBumpCooldown = 0.65;
         gameState.interactHint = `${hitGear.label}: Wait for the marked gap, then press E`;
+        gameState.interactHintTimer = 1.1;
+      } else if (hitVine && gameState.knotBumpCooldown <= 0 && Math.abs(player.vx) > 20) {
+        gameState.knotBumpCooldown = 0.65;
+        gameState.interactHint = "Swinging vine! Wait for it to pass";
+        gameState.interactHintTimer = 1.1;
+      } else if (isMovingGap(nextX, player.y) && !getMovingPlatformAt(nextX, player.y)) {
+        gameState.interactHint = "Moving platform is crossing — wait for it to dock";
         gameState.interactHintTimer = 1.1;
       }
       player.vx = 0;
@@ -786,6 +1016,7 @@
     } else {
       const hitKnot = findBlockingKnot(player.x, nextY);
       const hitGear = findBlockingGear(player.x, nextY);
+      const hitVine = findBlockingVine(player.x, nextY);
       if (hitKnot && gameState.knotBumpCooldown <= 0 && Math.abs(player.vy) > 20) {
         hitKnot.bumpTimer = 0.45;
         gameState.knotBumpCooldown = 0.55;
@@ -795,9 +1026,22 @@
         gameState.knotBumpCooldown = 0.65;
         gameState.interactHint = `${hitGear.label}: Wait for the marked gap, then press E`;
         gameState.interactHintTimer = 1.1;
+      } else if (hitVine && gameState.knotBumpCooldown <= 0 && Math.abs(player.vy) > 20) {
+        gameState.knotBumpCooldown = 0.65;
+        gameState.interactHint = "Swinging vine! Wait for it to pass";
+        gameState.interactHintTimer = 1.1;
+      } else if (isMovingGap(player.x, nextY) && !getMovingPlatformAt(player.x, nextY)) {
+        gameState.interactHint = "Moving platform is crossing — wait for it to dock";
+        gameState.interactHintTimer = 1.1;
       }
       player.vy = 0;
     }
+
+    const ridingPlatform = isMovingGap(player.x, player.y)
+      ? getMovingPlatformAt(player.x, player.y)
+      : null;
+    player.ridingPlatformId = ridingPlatform ? ridingPlatform.id : null;
+    recordForestTraversal(xBeforeMovement, platformIdBeforeMovement);
 
     const speedMag = Math.hypot(player.vx, player.vy);
     player.isMoving = speedMag > 14;
@@ -818,12 +1062,35 @@
         goal.completed = true;
         gameState.score += 250;
         gameState.bestScore = Math.max(gameState.bestScore, gameState.score);
+        gameState.unlockedLevel = Math.max(gameState.unlockedLevel, 2);
         gameState.mode = "levelclear";
         gameState.gearStatus = "Cleared";
         gameState.gearStateKey = "synced";
         syncHUD();
         syncOverlay();
         return;
+      }
+    }
+    if (gameState.level === 2 && !gameState.level2Mission.completed) {
+      const mission = gameState.level2Mission;
+      if (Math.hypot(player.x - mission.exit.x, player.y - mission.exit.y) <= mission.exit.radius) {
+        if (isForestMissionReady()) {
+          mission.completed = true;
+          gameState.unlockedLevel = Math.max(gameState.unlockedLevel, 3);
+          gameState.score += 400;
+          gameState.bestScore = Math.max(gameState.bestScore, gameState.score);
+          gameState.mode = "levelclear";
+          gameState.gearStatus = "Forest Sealed";
+          gameState.gearStateKey = "synced";
+          syncHUD();
+          syncOverlay();
+          return;
+        }
+        if (mission.exitHintCooldown <= 0) {
+          gameState.interactHint = "Forest exit sealed — finish every mission mark";
+          gameState.interactHintTimer = 1.5;
+          mission.exitHintCooldown = 2.2;
+        }
       }
     }
     if (inputX !== 0) {
@@ -1123,6 +1390,28 @@
     ctx.setLineDash([]);
     ctx.restore();
 
+    for (const gap of gameState.movingGaps) {
+      ctx.fillStyle = "rgba(3, 10, 20, 0.96)";
+      ctx.beginPath();
+      ctx.moveTo(gap.minX, 350);
+      ctx.lineTo(gap.maxX, 350);
+      ctx.lineTo(gap.maxX, 490);
+      ctx.lineTo(gap.maxX - 5, 484);
+      ctx.lineTo(gap.minX + 18, 491);
+      ctx.lineTo(gap.minX + 8, 484);
+      ctx.lineTo(gap.minX + 3, 490);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = "rgba(93, 231, 220, 0.68)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(gap.minX, 356);
+      ctx.lineTo(gap.minX, 483);
+      ctx.moveTo(gap.maxX, 356);
+      ctx.lineTo(gap.maxX, 483);
+      ctx.stroke();
+    }
+
     for (let i = 0; i < 11; i += 1) {
       const x = 186 + i * 57;
       const y = 390 + Math.sin(i * 0.9) * 19;
@@ -1148,6 +1437,90 @@
     drawGlowingPlant(622, 457);
     drawGlowingPlant(270, 348);
     drawGlowingPlant(691, 348);
+    drawMovingPlatforms();
+  }
+
+  function drawMovingPlatforms() {
+    for (const platform of gameState.movingPlatforms) {
+      ctx.save();
+      ctx.shadowColor = "#62f2e7";
+      ctx.shadowBlur = 17;
+      ctx.fillStyle = "#183843";
+      ctx.beginPath();
+      ctx.roundRect(platform.x, platform.y + 7, platform.w, platform.h, 12);
+      ctx.fill();
+      ctx.shadowBlur = 0;
+
+      const surface = ctx.createLinearGradient(platform.x, platform.y, platform.x + platform.w, platform.y + platform.h);
+      surface.addColorStop(0, "#75d7c1");
+      surface.addColorStop(0.5, "#306e70");
+      surface.addColorStop(1, "#21485c");
+      ctx.fillStyle = surface;
+      ctx.beginPath();
+      ctx.roundRect(platform.x, platform.y, platform.w, platform.h, 10);
+      ctx.fill();
+      ctx.strokeStyle = "rgba(174, 255, 226, 0.85)";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      for (let runeY = platform.y + 13; runeY < platform.y + platform.h - 6; runeY += 15) {
+        ctx.fillStyle = "rgba(203, 255, 231, 0.82)";
+        ctx.beginPath();
+        ctx.arc(platform.x + platform.w / 2, runeY, 2.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+
+      const atLeftDock = platform.x === platform.minX && platform.dwellTimer > 0;
+      const atRightDock = platform.x === platform.maxX && platform.dwellTimer > 0;
+      const isRiding = gameState.player.ridingPlatformId === platform.id;
+      const nearPlatform =
+        gameState.player.x >= platform.x - 26 &&
+        gameState.player.x <= platform.x + platform.w + 26 &&
+        gameState.player.y >= platform.y - 20 &&
+        gameState.player.y <= platform.y + platform.h + 20;
+      if (nearPlatform || isRiding) {
+        const status = isRiding ? "RIDE" : atLeftDock ? "BOARD" : atRightDock ? "LAND" : "WAIT";
+        drawPromptBadge(platform.x + platform.w / 2, platform.y - 14, `${platform.label}: ${status}`);
+      }
+    }
+  }
+
+  function drawSwingingVines() {
+    for (const vine of gameState.swingingVines) {
+      if (vine.minLevel && gameState.level < vine.minLevel) continue;
+      const angle = Math.sin(gameState.time * vine.speed + vine.phase) * vine.amplitude;
+      ctx.save();
+      ctx.translate(vine.x, vine.y);
+      ctx.rotate(angle);
+
+      ctx.strokeStyle = "#5c9b72";
+      ctx.lineWidth = 7;
+      ctx.lineCap = "round";
+      ctx.shadowColor = "#67e8b3";
+      ctx.shadowBlur = 10;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.quadraticCurveTo(5, vine.length * 0.48, 0, vine.length);
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+
+      for (let leafY = 30; leafY < vine.length - 16; leafY += 28) {
+        const side = leafY % 2 === 0 ? 1 : -1;
+        ctx.fillStyle = side > 0 ? "#52c98f" : "#378b79";
+        ctx.beginPath();
+        ctx.ellipse(side * 7, leafY, 8, 3.5, side * 0.45, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      ctx.fillStyle = "#bbffe4";
+      ctx.shadowColor = "#75ffe2";
+      ctx.shadowBlur = 16;
+      ctx.beginPath();
+      ctx.arc(0, vine.length, 5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
   }
 
   function drawForestIsland(x, y, w, h) {
@@ -1967,9 +2340,10 @@
       ctx.font = "600 13px 'Segoe UI', system-ui, sans-serif";
       ctx.textAlign = "center";
       ctx.globalAlpha = Math.min(1, gameState.interactHintTimer * 1.4);
+      const toastWidth = Math.max(136, ctx.measureText(gameState.interactHint).width + 24);
       ctx.fillStyle = "rgba(43, 41, 36, 0.85)";
       ctx.beginPath();
-      ctx.roundRect(player.x - 68, player.y - 88, 136, 22, 8);
+      ctx.roundRect(player.x - toastWidth / 2, player.y - 88, toastWidth, 22, 8);
       ctx.fill();
       ctx.fillStyle = "#fff8e6";
       ctx.fillText(gameState.interactHint, player.x, player.y - 73);
@@ -1981,9 +2355,10 @@
     ctx.save();
     ctx.font = "600 11px 'Segoe UI', system-ui, sans-serif";
     ctx.textAlign = "center";
+    const badgeWidth = Math.max(64, ctx.measureText(label).width + 16);
     ctx.fillStyle = "rgba(43, 41, 36, 0.85)";
     ctx.beginPath();
-    ctx.roundRect(x - 32, y - 10, 64, 18, 6);
+    ctx.roundRect(x - badgeWidth / 2, y - 10, badgeWidth, 18, 6);
     ctx.fill();
     ctx.fillStyle = "#ffe28a";
     ctx.fillText(label, x, y + 3);
@@ -2237,7 +2612,7 @@
   }
 
   function drawGuideBanner() {
-    if (gameState.mode !== "playing") return;
+    if (gameState.mode !== "playing" || gameState.level >= 2) return;
     const { step, doneTimer } = gameState.guide;
     if (step === 3 && doneTimer <= 0) return;
 
@@ -2314,6 +2689,75 @@
     drawPromptBadge(goal.x, goal.y - 36, unlocked ? "EXIT OPEN" : "EXIT");
   }
 
+  function drawForestExit() {
+    if (gameState.level !== 2) return;
+    const { exit } = gameState.level2Mission;
+    const unlocked = isForestMissionReady();
+    const pulse = 0.6 + Math.sin(gameState.time * 4.5) * 0.25;
+    const glow = unlocked ? "#74ffd0" : "#438c88";
+
+    ctx.save();
+    ctx.translate(exit.x, exit.y);
+    ctx.shadowColor = glow;
+    ctx.shadowBlur = unlocked ? 22 : 12;
+    ctx.fillStyle = unlocked
+      ? `rgba(94, 255, 202, ${0.22 + pulse * 0.18})`
+      : "rgba(60, 145, 145, 0.16)";
+    ctx.beginPath();
+    ctx.ellipse(0, 7, 29, 12, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = glow;
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.arc(0, -2, 20, Math.PI, Math.PI * 2);
+    ctx.lineTo(20, 7);
+    ctx.moveTo(-20, -2);
+    ctx.lineTo(-20, 7);
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = unlocked ? "#c4ffe9" : "#75c9bd";
+    ctx.beginPath();
+    ctx.arc(0, -2, 5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    drawPromptBadge(exit.x, exit.y - 34, unlocked ? "FOREST EXIT OPEN" : "EXIT SEALED");
+  }
+
+  function drawForestMission() {
+    if (gameState.level !== 2 || !gameState.level2Mission.started) return;
+    const mission = gameState.level2Mission;
+    const rows = [
+      [`GEARS WEST/HEART/EAST ${mission.frozenGearIds.length}/${mission.requiredGearIds.length}`, mission.frozenGearIds.length === mission.requiredGearIds.length],
+      [`SWITCHES WEST + EAST ${mission.activatedSwitchIds.length}/${mission.requiredSwitchIds.length}`, mission.activatedSwitchIds.length === mission.requiredSwitchIds.length],
+      [`BRIDGES ${mission.crossedPlatformIds.length}/${gameState.movingPlatforms.length}`, mission.crossedPlatformIds.length === gameState.movingPlatforms.length],
+      [`VINES AVOIDED ${mission.avoidedVineIds.length}/${gameState.swingingVines.length}`, mission.avoidedVineIds.length === gameState.swingingVines.length],
+      [isForestMissionReady() ? "EXIT: OPEN" : "EXIT: SEALED", isForestMissionReady()],
+    ];
+
+    ctx.save();
+    ctx.fillStyle = "rgba(5, 18, 28, 0.88)";
+    ctx.strokeStyle = "rgba(100, 235, 205, 0.6)";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(16, 16, 202, 128, 12);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.font = "700 12px 'Segoe UI', system-ui, sans-serif";
+    ctx.textAlign = "left";
+    ctx.fillStyle = "#9effde";
+    ctx.fillText("FOREST SEAL", 29, 37);
+    ctx.font = "600 11px 'Segoe UI', system-ui, sans-serif";
+    for (let i = 0; i < rows.length; i += 1) {
+      const y = 57 + i * 16;
+      ctx.fillStyle = rows[i][1] ? "#92f2bd" : "#bdd2d5";
+      ctx.fillText(`${rows[i][1] ? "OK" : "--"}  ${rows[i][0]}`, 29, y);
+    }
+    ctx.restore();
+  }
+
   function render() {
     const { width, height } = gameState;
     ctx.clearRect(0, 0, width, height);
@@ -2322,11 +2766,13 @@
       drawForestSky(width, height);
       drawForestPlatforms(width, height);
       drawForestGearLinks();
+      drawSwingingVines();
     } else {
       drawSkyAndHills(width, height);
       drawTerrace(width, height);
     }
     drawLevelExit();
+    drawForestExit();
     drawBranchKnots();
     drawTerraceGears();
     drawStrobeBeams();
@@ -2340,6 +2786,7 @@
     drawStroboscope(width, height);
     drawPetals();
     drawGuideBanner();
+    drawForestMission();
   }
 
   function loop(timestamp) {
@@ -2439,7 +2886,9 @@
       if (gameState.mode === "paused") {
         togglePause();
       } else if (gameState.mode === "levelclear") {
-        gameState.level += 1;
+        const nextLevel = gameState.level + 1;
+        if (nextLevel > gameState.unlockedLevel) return;
+        gameState.level = nextLevel;
         gameState.mode = "playing";
         gameState.gearStatus = "Sweeping";
         gameState.gearStateKey = "sweeping";
