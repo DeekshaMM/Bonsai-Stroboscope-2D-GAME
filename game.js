@@ -103,10 +103,18 @@
     strobeBeams: [],
 
     switches: [
-      { id: "s1", label: "West Switch", x: 352, y: 398, on: false, discIds: ["d1"] },
-      { id: "s2", label: "Array Switch", x: 480, y: 452, on: false, discIds: ["d1", "d3", "d2"] },
-      { id: "s3", label: "East Switch", x: 612, y: 396, on: true, discIds: ["d2"] },
+      { id: "s1", label: "West Switch", x: 352, y: 398, on: false, discIds: ["d1"], lockTimer: 0 },
+      { id: "s2", label: "Array Switch", x: 480, y: 452, on: false, discIds: ["d1", "d3", "d2"], lockTimer: 0 },
+      { id: "s3", label: "East Switch", x: 612, y: 396, on: true, discIds: ["d2"], lockTimer: 0 },
     ],
+
+    emp: {
+      timer: 7.5,
+      interval: 9.0,
+      lockDuration: 4.0,
+      lastUsedSwitchId: null,
+      wave: null,
+    },
 
     hoverPos: { x: -100, y: -100 },
     interactHint: "",
@@ -195,7 +203,14 @@
     gameState.shutterDiscs[1].speedLevel = 0;
     gameState.shutterDiscs[2].speedLevel = 1;
     gameState.switches[0].on = false;
-    gameState.switches[1].on = true;
+    gameState.switches[1].on = false;
+    gameState.switches[2].on = true;
+    for (const sw of gameState.switches) {
+      sw.lockTimer = 0;
+    }
+    gameState.emp.timer = 7.5;
+    gameState.emp.lastUsedSwitchId = null;
+    gameState.emp.wave = null;
     gameState.interactHint = "";
     gameState.interactHintTimer = 0;
     gameState.ripples = [];
@@ -438,6 +453,14 @@
       syncHUD();
     } else if (target.type === "switch") {
       const sw = target.item;
+      if (sw.lockTimer > 0) {
+        gameState.interactHint = `EMP Locked (${sw.lockTimer.toFixed(1)}s)`;
+        gameState.interactHintTimer = 0.9;
+        spawnRipple("#9b72ff", 1.2);
+        return;
+      }
+
+      gameState.emp.lastUsedSwitchId = sw.id;
       sw.on = !sw.on;
       let firedCount = 0;
 
@@ -528,7 +551,38 @@
     }
     gameState.interactHintTimer = Math.max(0, gameState.interactHintTimer - dt);
 
+    // Update switch EMP lock timers
+    for (const sw of gameState.switches) {
+      if (sw.lockTimer > 0) {
+        sw.lockTimer = Math.max(0, sw.lockTimer - dt);
+      }
+    }
+
+    // Update EMP pulse wave animation
+    if (gameState.emp.wave) {
+      gameState.emp.wave.radius += dt * 190;
+      gameState.emp.wave.alpha -= dt * 1.4;
+      if (gameState.emp.wave.alpha <= 0) {
+        gameState.emp.wave = null;
+      }
+    }
+
     if (gameState.mode !== "playing") return;
+
+    // Periodic EMP pulse locking the most recently used switch
+    gameState.emp.timer -= dt;
+    if (gameState.emp.timer <= 0) {
+      gameState.emp.timer = gameState.emp.interval;
+      const targetSw =
+        gameState.switches.find((s) => s.id === gameState.emp.lastUsedSwitchId) ||
+        gameState.switches[0];
+      if (targetSw) {
+        targetSw.lockTimer = gameState.emp.lockDuration;
+        gameState.emp.wave = { x: targetSw.x, y: targetSw.y, radius: 14, alpha: 0.9 };
+        gameState.interactHint = `EMP Pulse! ${targetSw.label} locked`;
+        gameState.interactHintTimer = 1.6;
+      }
+    }
 
     // Smooth controllable garden caretaker movement (keyboard or click-to-node)
     const { player, keys } = gameState;
@@ -1319,19 +1373,22 @@
       }
     }
 
-    // Interactive garden switches (with subtle conduit lines to controlled shutter discs)
+    // Interactive garden switches (with conduit lines & EMP lock indicator)
     for (const sw of switches) {
       const isNear = nearby && nearby.type === "switch" && nearby.item.id === sw.id;
       const isHover = Math.hypot(hoverPos.x - sw.x, hoverPos.y - sw.y) < 24;
+      const isLocked = sw.lockTimer > 0;
 
       if (sw.discIds && (isNear || isHover || sw.on)) {
         for (const discId of sw.discIds) {
           const disc = shutterDiscs.find((d) => d.id === discId);
           if (!disc) continue;
           ctx.save();
-          ctx.strokeStyle = isNear || isHover
-            ? "rgba(255, 224, 112, 0.72)"
-            : "rgba(116, 232, 134, 0.35)";
+          ctx.strokeStyle = isLocked
+            ? "rgba(165, 118, 255, 0.55)"
+            : isNear || isHover
+              ? "rgba(255, 224, 112, 0.72)"
+              : "rgba(116, 232, 134, 0.35)";
           ctx.lineWidth = isNear || isHover ? 2.5 : 1.5;
           ctx.setLineDash([5, 5]);
           ctx.beginPath();
@@ -1345,7 +1402,22 @@
       ctx.save();
       ctx.translate(sw.x, sw.y);
 
-      if (isNear || isHover) {
+      // EMP lock pulsing halo + countdown arc
+      if (isLocked) {
+        const ratio = Math.min(1, sw.lockTimer / gameState.emp.lockDuration);
+        const pulse = 0.65 + Math.sin(gameState.time * 14) * 0.25;
+        ctx.strokeStyle = `rgba(170, 128, 255, ${pulse})`;
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.arc(0, -4, 24, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.strokeStyle = "#d9c2ff";
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(0, -4, 24, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ratio);
+        ctx.stroke();
+      } else if (isNear || isHover) {
         ctx.strokeStyle = "rgba(255, 224, 112, 0.9)";
         ctx.lineWidth = 2.5;
         ctx.beginPath();
@@ -1354,13 +1426,13 @@
       }
 
       // Wooden switch base
-      ctx.fillStyle = "#6e523c";
+      ctx.fillStyle = isLocked ? "#4d3e5e" : "#6e523c";
       ctx.beginPath();
       ctx.roundRect(-12, -5, 24, 12, 4);
       ctx.fill();
 
       // Lever arm
-      ctx.strokeStyle = "#d9d4c7";
+      ctx.strokeStyle = isLocked ? "#b6a3cc" : "#d9d4c7";
       ctx.lineWidth = 3.5;
       ctx.lineCap = "round";
       ctx.beginPath();
@@ -1369,16 +1441,30 @@
       ctx.stroke();
 
       // Glowing knob
-      ctx.fillStyle = sw.on ? "#62d16b" : "#d96b5f";
+      ctx.fillStyle = isLocked ? "#a678ff" : sw.on ? "#62d16b" : "#d96b5f";
       ctx.beginPath();
       ctx.arc(sw.on ? 8 : -8, -16, 5.5, 0, Math.PI * 2);
       ctx.fill();
 
       ctx.restore();
 
-      if (isNear) {
+      if (isLocked) {
+        drawPromptBadge(sw.x, sw.y - 38, `EMP ${sw.lockTimer.toFixed(1)}s`);
+      } else if (isNear) {
         drawPromptBadge(sw.x, sw.y - 34, "[E] Switch");
       }
+    }
+
+    // Expanding EMP shockwave ring
+    if (gameState.emp.wave) {
+      const wv = gameState.emp.wave;
+      ctx.save();
+      ctx.strokeStyle = `rgba(176, 132, 255, ${Math.max(0, wv.alpha)})`;
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.arc(wv.x, wv.y, wv.radius, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
     }
 
     // Brief interaction status toast above player
