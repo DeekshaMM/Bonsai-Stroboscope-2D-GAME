@@ -138,6 +138,15 @@
       movedDist: 0,
     },
 
+    // Level 1 objective: freeze main gear at safe gap, then reach the exit point
+    levelGoal: {
+      x: 185,
+      y: 342,
+      radius: 26,
+      gearFrozenOnce: false,
+      completed: false,
+    },
+
     keys: {
       left: false,
       right: false,
@@ -234,6 +243,8 @@
     gameState.guide.step = 0;
     gameState.guide.doneTimer = 5.5;
     gameState.guide.movedDist = 0;
+    gameState.levelGoal.gearFrozenOnce = false;
+    gameState.levelGoal.completed = false;
     gameState.ripples = [];
     gameState.petals = createPetals(18);
 
@@ -283,6 +294,12 @@
       overlay.title.textContent = "Resting the Light";
       overlay.text.textContent = "Take a breath. Resume when you are ready to continue the stroboscope rhythm.";
       overlay.btnStart.textContent = "Resume";
+      overlay.btnReset.hidden = false;
+    } else if (gameState.mode === "levelclear") {
+      overlay.kicker.textContent = "Objective Complete";
+      overlay.title.textContent = `Level ${gameState.level} Cleared!`;
+      overlay.text.textContent = `You froze the gear at the safe boarding gap and reached the terrace exit. Score: ${gameState.score}`;
+      overlay.btnStart.textContent = `Continue to Level ${gameState.level + 1}`;
       overlay.btnReset.hidden = false;
     } else if (gameState.mode === "gameover") {
       overlay.kicker.textContent = "Session Complete";
@@ -469,6 +486,7 @@
         const aligned = isGearGapOpen(linkedGear);
         if (aligned) {
           linkedGear.freezeTimer = 2.6;
+          gameState.levelGoal.gearFrozenOnce = true;
           if (gameState.guide.step === 2) {
             gameState.guide.step = 3;
           }
@@ -727,6 +745,22 @@
     }
     if (gameState.guide.step === 3 && gameState.guide.doneTimer > 0) {
       gameState.guide.doneTimer = Math.max(0, gameState.guide.doneTimer - dt);
+    }
+
+    // Check Level 1 objective: reach designated exit point after freezing gear
+    const goal = gameState.levelGoal;
+    if (gameState.level === 1 && goal.gearFrozenOnce && !goal.completed) {
+      if (Math.hypot(player.x - goal.x, player.y - goal.y) <= goal.radius + 8) {
+        goal.completed = true;
+        gameState.score += 250;
+        gameState.bestScore = Math.max(gameState.bestScore, gameState.score);
+        gameState.mode = "levelclear";
+        gameState.gearStatus = "Cleared";
+        gameState.gearStateKey = "synced";
+        syncHUD();
+        syncOverlay();
+        return;
+      }
     }
     if (inputX !== 0) {
       player.facing = inputX > 0 ? 1 : -1;
@@ -1863,12 +1897,55 @@
     ctx.restore();
   }
 
+  function drawLevelExit() {
+    if (gameState.level !== 1) return;
+    const goal = gameState.levelGoal;
+    const unlocked = goal.gearFrozenOnce;
+    const pulse = 0.65 + Math.sin(gameState.time * 5) * 0.25;
+
+    ctx.save();
+    ctx.translate(goal.x, goal.y);
+
+    // Glowing exit pad ring
+    ctx.fillStyle = unlocked ? `rgba(116, 232, 134, ${0.32 * pulse})` : "rgba(215, 195, 145, 0.22)";
+    ctx.beginPath();
+    ctx.ellipse(0, 6, goal.radius, goal.radius * 0.48, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = unlocked ? "#88f298" : "rgba(235, 200, 120, 0.7)";
+    ctx.lineWidth = unlocked ? 3 : 2;
+    ctx.beginPath();
+    ctx.ellipse(0, 6, goal.radius, goal.radius * 0.48, 0, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Miniature gate posts (torii-inspired exit marker)
+    ctx.strokeStyle = unlocked ? "#5ed975" : "#a8825a";
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(-14, 4);
+    ctx.lineTo(-14, -22);
+    ctx.moveTo(14, 4);
+    ctx.lineTo(14, -22);
+    ctx.stroke();
+
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.moveTo(-20, -22);
+    ctx.lineTo(20, -22);
+    ctx.stroke();
+
+    ctx.restore();
+
+    drawPromptBadge(goal.x, goal.y - 36, unlocked ? "EXIT OPEN" : "EXIT");
+  }
+
   function render() {
     const { width, height } = gameState;
     ctx.clearRect(0, 0, width, height);
 
     drawSkyAndHills(width, height);
     drawTerrace(width, height);
+    drawLevelExit();
     drawBranchKnots();
     drawTerraceGears();
     drawStrobeBeams();
@@ -1952,6 +2029,14 @@
     overlay.btnStart.addEventListener("click", () => {
       if (gameState.mode === "paused") {
         togglePause();
+      } else if (gameState.mode === "levelclear") {
+        gameState.level += 1;
+        gameState.mode = "playing";
+        gameState.gearStatus = "Sweeping";
+        gameState.gearStateKey = "sweeping";
+        gameState.lastTimestamp = performance.now();
+        syncHUD();
+        syncOverlay();
       } else {
         resetState("playing");
       }
