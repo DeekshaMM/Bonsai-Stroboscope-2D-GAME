@@ -131,6 +131,13 @@
     interactHint: "",
     interactHintTimer: 0,
 
+    // Gradual step-by-step guided instructions
+    guide: {
+      step: 0, // 0: move, 1: disc, 2: freeze gear, 3: done
+      doneTimer: 5.5,
+      movedDist: 0,
+    },
+
     keys: {
       left: false,
       right: false,
@@ -224,6 +231,9 @@
     gameState.emp.wave = null;
     gameState.interactHint = "";
     gameState.interactHintTimer = 0;
+    gameState.guide.step = 0;
+    gameState.guide.doneTimer = 5.5;
+    gameState.guide.movedDist = 0;
     gameState.ripples = [];
     gameState.petals = createPetals(18);
 
@@ -437,6 +447,10 @@
       disc.speedLevel = (disc.speedLevel + 1) % disc.speeds.length;
       const labels = ["Slow", "Medium", "Sync"];
 
+      if (gameState.guide.step === 1) {
+        gameState.guide.step = 2;
+      }
+
       // Canopy-pruning stroboscope mechanic: fire a flash beam toward the linked gear (or nearest gear)
       const linkedGear =
         gameState.gears.find((g) => g.linkedDiscId === disc.id) ||
@@ -455,6 +469,9 @@
         const aligned = isGearGapOpen(linkedGear);
         if (aligned) {
           linkedGear.freezeTimer = 2.6;
+          if (gameState.guide.step === 2) {
+            gameState.guide.step = 3;
+          }
           gameState.combo += 1;
           const pts = 120 + gameState.combo * 15;
           gameState.score += pts;
@@ -702,6 +719,15 @@
 
     const speedMag = Math.hypot(player.vx, player.vy);
     player.isMoving = speedMag > 14;
+    if (gameState.guide.step === 0 && player.isMoving) {
+      gameState.guide.movedDist += speedMag * dt;
+      if (gameState.guide.movedDist > 42) {
+        gameState.guide.step = 1;
+      }
+    }
+    if (gameState.guide.step === 3 && gameState.guide.doneTimer > 0) {
+      gameState.guide.doneTimer = Math.max(0, gameState.guide.doneTimer - dt);
+    }
     if (inputX !== 0) {
       player.facing = inputX > 0 ? 1 : -1;
     }
@@ -1801,6 +1827,42 @@
     }
   }
 
+  function drawGuideBanner() {
+    if (gameState.mode !== "playing") return;
+    const { step, doneTimer } = gameState.guide;
+    if (step === 3 && doneTimer <= 0) return;
+
+    const messages = [
+      "Step 1/4: Move with WASD / Arrows or click a stepping pad.",
+      "Step 2/4: Approach a Shutter Disc and press E or click it to flash.",
+      "Step 3/4: Flash when the green GAP aligns with the bottom marker to freeze the gear.",
+      "Step 4/4: Nice! Watch for EMP warnings and navigate around branch knots.",
+    ];
+    const text = messages[step];
+    const alpha = step === 3 ? Math.min(1, doneTimer * 0.9) : 1;
+
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.font = "600 13px 'Segoe UI', system-ui, sans-serif";
+    const textW = ctx.measureText(text).width;
+    const pillW = Math.min(gameState.width - 60, textW + 32);
+    const pillX = (gameState.width - pillW) / 2;
+    const pillY = 16;
+
+    ctx.fillStyle = "rgba(43, 41, 36, 0.82)";
+    ctx.strokeStyle = "rgba(255, 224, 130, 0.6)";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(pillX, pillY, pillW, 30, 12);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#fff8e6";
+    ctx.fillText(text, gameState.width / 2, pillY + 19.5);
+    ctx.restore();
+  }
+
   function render() {
     const { width, height } = gameState;
     ctx.clearRect(0, 0, width, height);
@@ -1815,6 +1877,7 @@
     drawPlayer();
     drawStroboscope(width, height);
     drawPetals();
+    drawGuideBanner();
   }
 
   function loop(timestamp) {
