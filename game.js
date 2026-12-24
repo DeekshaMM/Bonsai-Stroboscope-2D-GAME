@@ -7,6 +7,8 @@
     score: document.getElementById("hud-score"),
     gear: document.getElementById("hud-gear"),
     gearCard: document.getElementById("hud-gear-card"),
+    emp: document.getElementById("hud-emp"),
+    empCard: document.getElementById("hud-emp-card"),
     combo: document.getElementById("hud-combo"),
     lives: document.getElementById("hud-lives"),
   };
@@ -225,6 +227,17 @@
     hud.score.textContent = String(gameState.score);
     hud.gear.textContent = gameState.gearStatus;
     hud.gearCard.dataset.status = gameState.gearStateKey;
+    const anyLocked = gameState.switches.some((s) => s.lockTimer > 0);
+    if (anyLocked) {
+      hud.emp.textContent = "LOCKED";
+      hud.empCard.dataset.status = "active";
+    } else if (gameState.emp.timer <= 2.6 && gameState.mode === "playing") {
+      hud.emp.textContent = `WARN ${gameState.emp.timer.toFixed(1)}s`;
+      hud.empCard.dataset.status = "warning";
+    } else {
+      hud.emp.textContent = `${Math.ceil(gameState.emp.timer)}s`;
+      hud.empCard.dataset.status = "idle";
+    }
     hud.combo.textContent = `${gameState.combo}x`;
     hud.lives.textContent = String(gameState.lives);
     overlay.btnPause.disabled = gameState.mode !== "playing" && gameState.mode !== "paused";
@@ -571,6 +584,9 @@
 
     // Periodic EMP pulse locking the most recently used switch
     gameState.emp.timer -= dt;
+    if (gameState.emp.timer <= 2.6 || gameState.switches.some((s) => s.lockTimer > 0)) {
+      syncHUD();
+    }
     if (gameState.emp.timer <= 0) {
       gameState.emp.timer = gameState.emp.interval;
       const targetSw =
@@ -581,6 +597,7 @@
         gameState.emp.wave = { x: targetSw.x, y: targetSw.y, radius: 14, alpha: 0.9 };
         gameState.interactHint = `EMP Pulse! ${targetSw.label} locked`;
         gameState.interactHintTimer = 1.6;
+        syncHUD();
       }
     }
 
@@ -1378,6 +1395,8 @@
       const isNear = nearby && nearby.type === "switch" && nearby.item.id === sw.id;
       const isHover = Math.hypot(hoverPos.x - sw.x, hoverPos.y - sw.y) < 24;
       const isLocked = sw.lockTimer > 0;
+      const empTargetId = gameState.emp.lastUsedSwitchId || gameState.switches[0].id;
+      const isEmpWarning = !isLocked && gameState.mode === "playing" && gameState.emp.timer <= 2.6 && sw.id === empTargetId;
 
       if (sw.discIds && (isNear || isHover || sw.on)) {
         for (const discId of sw.discIds) {
@@ -1417,6 +1436,31 @@
         ctx.beginPath();
         ctx.arc(0, -4, 24, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ratio);
         ctx.stroke();
+      } else if (isEmpWarning) {
+        const pulse = 0.55 + Math.sin(gameState.time * 18) * 0.35;
+        ctx.strokeStyle = `rgba(186, 134, 255, ${pulse})`;
+        ctx.lineWidth = 3.5;
+        ctx.setLineDash([6, 4]);
+        ctx.beginPath();
+        ctx.arc(0, -4, 28, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Crackling electrical sparks around the threatened switch
+        ctx.strokeStyle = "#e3c8ff";
+        ctx.lineWidth = 2;
+        for (let i = 0; i < 3; i += 1) {
+          const a = gameState.time * 9 + (i * Math.PI * 2) / 3;
+          const x1 = Math.cos(a) * 14;
+          const y1 = Math.sin(a) * 14 - 4;
+          const x2 = Math.cos(a + 0.35) * 26;
+          const y2 = Math.sin(a + 0.35) * 26 - 4;
+          ctx.beginPath();
+          ctx.moveTo(x1, y1);
+          ctx.lineTo((x1 + x2) * 0.5 + Math.sin(gameState.time * 30 + i) * 4, (y1 + y2) * 0.5);
+          ctx.lineTo(x2, y2);
+          ctx.stroke();
+        }
       } else if (isNear || isHover) {
         ctx.strokeStyle = "rgba(255, 224, 112, 0.9)";
         ctx.lineWidth = 2.5;
@@ -1450,6 +1494,8 @@
 
       if (isLocked) {
         drawPromptBadge(sw.x, sw.y - 38, `EMP ${sw.lockTimer.toFixed(1)}s`);
+      } else if (isEmpWarning) {
+        drawPromptBadge(sw.x, sw.y - 42, `EMP IN ${gameState.emp.timer.toFixed(1)}s`);
       } else if (isNear) {
         drawPromptBadge(sw.x, sw.y - 34, "[E] Switch");
       }

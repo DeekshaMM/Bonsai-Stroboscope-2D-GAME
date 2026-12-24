@@ -158,6 +158,33 @@ body {
   box-shadow: none;
 }
 
+.hud-emp .emp-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #8f8d84;
+}
+
+.hud-emp[data-status="warning"] {
+  border-color: rgba(155, 114, 255, 0.75);
+  box-shadow: 0 0 12px rgba(155, 114, 255, 0.35);
+}
+
+.hud-emp[data-status="warning"] .emp-dot {
+  background: #b084ff;
+  box-shadow: 0 0 8px rgba(176, 132, 255, 0.85);
+}
+
+.hud-emp[data-status="active"] {
+  border-color: rgba(190, 120, 255, 0.9);
+  box-shadow: 0 0 16px rgba(176, 132, 255, 0.55);
+}
+
+.hud-emp[data-status="active"] .emp-dot {
+  background: #d0a8ff;
+  box-shadow: 0 0 10px rgba(208, 168, 255, 0.95);
+}
+
 .btn-hud-restart {
   appearance: none;
   border: 1px solid rgba(79, 58, 42, 0.25);
