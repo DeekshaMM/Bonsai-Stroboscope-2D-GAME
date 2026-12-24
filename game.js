@@ -105,9 +105,10 @@
     ],
 
     // Fast-spinning gears placed across the narrow bridge paths with clear safe gaps
+    // Level 1 uses only the calm single main gear (g1); g2 activates at Level 2+
     gears: [
-      { id: "g1", x: 271, y: 382, outerR: 38, innerR: 22, teeth: 4, angle: 0, baseSpeed: 2.35, linkedDiscId: "d1", freezeTimer: 0 },
-      { id: "g2", x: 689, y: 382, outerR: 38, innerR: 22, teeth: 4, angle: 0.78, baseSpeed: -2.65, linkedDiscId: "d2", freezeTimer: 0 },
+      { id: "g1", x: 271, y: 382, outerR: 38, innerR: 22, teeth: 4, angle: 0, baseSpeed: 1.55, linkedDiscId: "d1", freezeTimer: 0, minLevel: 1 },
+      { id: "g2", x: 689, y: 382, outerR: 38, innerR: 22, teeth: 4, angle: 0.78, baseSpeed: -2.4, linkedDiscId: "d2", freezeTimer: 0, minLevel: 2 },
     ],
 
     strobeBeams: [],
@@ -567,6 +568,7 @@
       }
     }
     for (const gear of gameState.gears) {
+      if (gear.minLevel && gameState.level < gear.minLevel) continue;
       if (gear.freezeTimer > 0) {
         gear.freezeTimer = Math.max(0, gear.freezeTimer - dt);
         // Fully frozen in stroboscope light
@@ -1597,6 +1599,7 @@
 
   function drawTerraceGears() {
     for (const gear of gameState.gears) {
+      if (gear.minLevel && gameState.level < gear.minLevel) continue;
       const gapOpen = isGearGapOpen(gear);
       const isFrozen = gear.freezeTimer > 0;
       const sector = (Math.PI * 2) / gear.teeth;
